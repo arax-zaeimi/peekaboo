@@ -1,0 +1,67 @@
+import type { ServerMessage, SignalData } from '../../shared/protocol.js';
+import { api, ApiError } from './api.js';
+
+export type LocalMessage = ServerMessage | { t: 'removed' } | { t: 'connection'; up: boolean };
+type Handler = (m: LocalMessage) => void;
+
+/** WebSocket to the relay, with automatic reconnect. */
+export class Signaling {
+  private ws: WebSocket | null = null;
+  private handlers = new Set<Handler>();
+  private stopped = false;
+  private backoff = 1000;
+  private failures = 0;
+  up = false;
+
+  connect(): void {
+    if (this.stopped) return;
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.backoff = 1000;
+      this.failures = 0;
+      this.up = true;
+      this.emit({ t: 'connection', up: true });
+    };
+    ws.onmessage = (e) => {
+      try { this.emit(JSON.parse(String(e.data)) as ServerMessage); } catch { /* ignore */ }
+    };
+    ws.onclose = (e) => {
+      if (this.ws !== ws) return;
+      const wasUp = this.up;
+      this.up = false;
+      if (wasUp) this.emit({ t: 'connection', up: false });
+      if (e.code === 4001) return this.removed();
+      if (this.stopped) return;
+      // After a few failed attempts, check whether this device was removed while offline.
+      if (++this.failures === 3) {
+        api.me().catch((err) => { if (err instanceof ApiError && err.status === 401) this.removed(); });
+      }
+      setTimeout(() => this.connect(), this.backoff);
+      this.backoff = Math.min(15_000, this.backoff * 2);
+    };
+  }
+
+  private removed(): void {
+    this.stopped = true;
+    this.emit({ t: 'removed' });
+  }
+
+  private emit(m: LocalMessage): void {
+    for (const h of [...this.handlers]) h(m);
+  }
+
+  on(h: Handler): () => void {
+    this.handlers.add(h);
+    return () => this.handlers.delete(h);
+  }
+
+  send(to: string, data: SignalData): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'signal', to, data }));
+  }
+
+  close(): void {
+    this.stopped = true;
+    this.ws?.close();
+  }
+}

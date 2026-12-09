@@ -1,0 +1,32 @@
+{
+  "name": "peekaboo",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Private baby monitor and age-based baby screen. End-to-end encrypted video between paired family devices.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.server.json",
+    "dev": "node scripts/build.mjs && node scripts/dev.mjs",
+    "start": "node --disable-warning=ExperimentalWarning dist/server/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@fontsource/nunito": "^5.1.1",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.24.2",
+    "qrcode-generator": "^1.4.4",
+    "selfsigned": "^2.4.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

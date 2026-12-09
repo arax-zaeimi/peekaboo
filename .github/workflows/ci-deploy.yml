@@ -1,0 +1,99 @@
+name: CI and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    # Only after a merge to main (or a manual run), and only once AWS is configured.
+    needs: test
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' && vars.LIGHTSAIL_INSTANCE != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # sign in to AWS with OIDC: no AWS keys stored in GitHub
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      INSTANCE: ${{ vars.LIGHTSAIL_INSTANCE }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DOMAIN: ${{ vars.APP_DOMAIN }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: |
+          docker build -t "peekaboo:$TAG" .
+          docker save "peekaboo:$TAG" | gzip -1 > image.tar.gz
+          ls -lh image.tar.gz
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Open SSH for this runner only
+        run: |
+          ip="$(curl -fsS https://checkip.amazonaws.com)"
+          jq --arg cidr "$ip/32" '. + [{fromPort: 22, toPort: 22, protocol: "tcp", cidrs: [$cidr]}]' deploy/firewall.json > fw-open.json
+          aws lightsail put-instance-public-ports --instance-name "$INSTANCE" --port-infos file://fw-open.json > /dev/null
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host app\n  HostName %s\n  User ubuntu\n  IdentityFile ~/.ssh/deploy\n  StrictHostKeyChecking yes\n  ConnectTimeout 15\n' "$HOST" > ~/.ssh/config
+
+      - name: Upload and deploy
+        run: |
+          for i in $(seq 1 12); do ssh app true && break; sleep 5; done
+          scp image.tar.gz docker-compose.yml deploy/Caddyfile deploy/turnserver.conf deploy/remote-deploy.sh app:/opt/peekaboo/incoming/
+          ssh app "bash /opt/peekaboo/incoming/remote-deploy.sh $TAG"
+
+      - name: Close SSH
+        if: always()
+        run: aws lightsail put-instance-public-ports --instance-name "$INSTANCE" --port-infos file://deploy/firewall.json > /dev/null
+
+      - name: Smoke test over HTTPS
+        run: curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "https://$DOMAIN/healthz"
+
+      - name: Clean up
+        if: always()
+        run: rm -f ~/.ssh/deploy image.tar.gz fw-open.json

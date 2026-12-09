@@ -1,0 +1,149 @@
+// All sounds are synthesized with Web Audio: no audio files to ship or license.
+import type { Ambient } from '../../shared/protocol.js';
+
+export class Sounds {
+  ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private loops: Partial<Record<Ambient, { stop(): void }>> = {};
+  volume = 0.5;
+
+  /** Must be called from a user gesture: browsers block audio otherwise. */
+  unlock(): void {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
+  }
+
+  tone(freq: number, { at = 0, dur = 0.6, type = 'sine' as OscillatorType, gain = 0.25, attack = 0.02 } = {}): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + at;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  /** Pentatonic, so any sequence of chimes sounds pleasant. */
+  chime(note = 0): void {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    const f = scale[((note % scale.length) + scale.length) % scale.length]!;
+    this.tone(f, { dur: 1.2, gain: 0.18 });
+    this.tone(f * 2, { dur: 0.6, gain: 0.05 });
+  }
+
+  pop(): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(200, t + 0.12);
+    g.gain.setValueAtTime(0.25, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
+  start(sound: Ambient): void {
+    if (!this.ctx || this.loops[sound]) return;
+    if (sound === 'noise') this.loops.noise = this.startNoise();
+    if (sound === 'heart') this.loops.heart = this.startHeartbeat();
+    if (sound === 'lullaby') this.loops.lullaby = this.startLullaby();
+  }
+
+  stop(sound: Ambient): void {
+    this.loops[sound]?.stop();
+    delete this.loops[sound];
+  }
+
+  stopAll(): void { (Object.keys(this.loops) as Ambient[]).forEach((k) => this.stop(k)); }
+
+  playing(): Ambient[] { return Object.keys(this.loops) as Ambient[]; }
+
+  private startNoise(): { stop(): void } {
+    const ctx = this.ctx!;
+    // Pink-ish noise: softer than white noise, closer to a "shhh".
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099046;
+      b1 = 0.963 * b1 + w * 0.2965164;
+      b2 = 0.57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.11;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 2);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1200;
+    src.connect(lp).connect(g).connect(this.master!);
+    src.start();
+    return {
+      stop: () => {
+        const t = ctx.currentTime;
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.linearRampToValueAtTime(0, t + 1.5);
+        src.stop(t + 1.6);
+      },
+    };
+  }
+
+  private startHeartbeat(): { stop(): void } {
+    const beat = () => {
+      this.tone(55, { dur: 0.18, gain: 0.5, attack: 0.01 });
+      this.tone(50, { at: 0.28, dur: 0.22, gain: 0.35, attack: 0.01 });
+    };
+    beat();
+    const id = window.setInterval(beat, 1000); // about 60 bpm, like a resting adult heart
+    return { stop: () => clearInterval(id) };
+  }
+
+  private startLullaby(): { stop(): void } {
+    // Twinkle, Twinkle, Little Star (traditional), as soft music-box notes.
+    const C = 523.25, D = 587.33, E = 659.25, F = 698.46, G = 783.99, A = 880;
+    const tune = [C, C, G, G, A, A, G, 0, F, F, E, E, D, D, C, 0, G, G, F, F, E, E, D, 0, G, G, F, F, E, E, D, 0];
+    const step = 0.55;
+    const play = () => tune.forEach((f, i) => {
+      if (!f) return;
+      this.tone(f, { at: i * step, dur: 1.4, gain: 0.12, type: 'triangle' });
+      this.tone(f / 2, { at: i * step, dur: 1.0, gain: 0.04 });
+    });
+    play();
+    const id = window.setInterval(play, tune.length * step * 1000 + 1500);
+    return { stop: () => clearInterval(id) };
+  }
+
+  say(text: string): void {
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.8;
+    u.pitch = 1.3;
+    u.volume = Math.min(1, this.volume * 1.6);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+}

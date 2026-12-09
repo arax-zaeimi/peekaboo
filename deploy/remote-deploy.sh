@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs on the server (called by GitHub Actions over SSH). Installs the uploaded
+# image and config, restarts the stack, and waits until the app is healthy.
+set -euo pipefail
+
+TAG="${1:?usage: remote-deploy.sh <git-sha>}"
+[[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "bad tag" >&2; exit 1; }
+
+APP=/opt/peekaboo
+IN="$APP/incoming"
+cd "$APP"
+[[ -f .env ]] || { echo "missing $APP/.env (run the one-time setup first)" >&2; exit 1; }
+
+mkdir -p deploy
+install -m 644 "$IN/docker-compose.yml" docker-compose.yml
+install -m 644 "$IN/Caddyfile" deploy/Caddyfile
+install -m 644 "$IN/turnserver.conf" deploy/turnserver.conf
+
+echo "Loading image peekaboo:$TAG"
+gunzip -c "$IN/image.tar.gz" | docker load
+
+if grep -q '^APP_TAG=' .env; then sed -i "s/^APP_TAG=.*/APP_TAG=$TAG/" .env; else echo "APP_TAG=$TAG" >> .env; fi
+
+docker compose up -d --no-build --remove-orphans
+
+for i in $(seq 1 30); do
+  if docker compose exec -T app wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+    echo "Peekaboo $TAG is healthy."
+    break
+  fi
+  if [[ $i == 30 ]]; then
+    docker compose logs --tail 80 app
+    echo "App did not become healthy." >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+rm -f "$IN"/*
+# Keep recent images for quick rollback; drop older unused ones.
+docker image prune -af --filter "until=168h" >/dev/null || true
