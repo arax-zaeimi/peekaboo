@@ -14,7 +14,7 @@ async function boot(): Promise<void> {
     history.replaceState(null, '', '/pair'); // keep the code out of history
     let registered = false;
     try { registered = !!(await api.me()); } catch { /* not set up yet */ }
-    showPair(code || undefined, registered);
+    showPair(undefined, code || undefined, registered);
     return;
   }
 

@@ -23,6 +23,7 @@
     "@types/node": "^22.10.0",
     "@types/ws": "^8.5.13",
     "esbuild": "^0.24.2",
+    "jsqr": "^1.4.0",
     "qrcode-generator": "^1.4.4",
     "selfsigned": "^2.4.1",
     "tsx": "^4.19.2",

@@ -9,12 +9,14 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 ## How families use it
 
-1. **Parent**: open the site and tap **I'm a parent**. That's the whole sign-up: no email, no password.
-2. **Add a baby screen**: the parent's phone shows a QR code. On the tablet, open the camera, scan, tap the link, tap **Join**.
+1. **Parent**: open the site and tap **I'm a parent**, then **No, I'm the first**. That's the whole sign-up: no email, no password.
+2. **Add a baby screen**: the parent's phone shows a QR code. On the tablet, open the site and tap **This is for my baby**. Its camera opens inside Peekaboo; hold the phone up to it. (The code is also shown in letters, to type if there's no camera.) Tap **Join**.
 3. Back on the parent's phone, tap **Allow**.
 4. On the tablet, tap **Start**. Parents can now tap **Watch**.
 
-A second parent joins the same way, from **Settings › Add a parent**.
+**More parents**: on a parent's phone, tap **Add a parent** under **Parents** on the home screen. On the other phone, open the site and tap **I'm a parent**, then **Yes, join them**, and point it at the code. Every parent can watch and control the baby screen at the same time; each sees who else is watching. If two parents use **Show me**, the baby sees whoever tapped it last, and the other parent is told.
+
+QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
 ## What the baby sees
 

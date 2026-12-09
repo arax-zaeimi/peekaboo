@@ -246,6 +246,8 @@ async function runBabyScreen(s: Session, startMonths: number, limitMin: number, 
       battery,
       camera: stream.getVideoTracks()[0]?.readyState === 'live',
       showingParent: !!st.showing,
+      showingParentId: st.showing ? host.parentOf(st.showing) : null,
+      watching: host.watchingParents(),
     });
     soundPeak = 0;
     motionPeak = 0;

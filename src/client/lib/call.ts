@@ -296,7 +296,17 @@ export class BabyHost {
   }
 
   watchers(): number {
-    return [...this.sessions.values()].filter((s) => s.pc.connectionState === 'connected').length;
+    return this.watchingParents().length;
+  }
+
+  /** Parent device ids with a live connection. */
+  watchingParents(): string[] {
+    return [...new Set([...this.sessions.values()].filter((s) => s.pc.connectionState === 'connected').map((s) => s.parentId))];
+  }
+
+  /** The parent device a call session belongs to. */
+  parentOf(session: string): string | null {
+    return this.sessions.get(session)?.parentId ?? null;
   }
 
   broadcast(status: BabyStatus): void {
