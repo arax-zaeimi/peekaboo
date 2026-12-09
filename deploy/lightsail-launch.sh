@@ -1,6 +1,8 @@
 #!/bin/bash
 # Lightsail launch script (runs once, as root, on first boot of an Ubuntu 24.04 instance).
-set -euxo pipefail
+# Lightsail pastes this into its own /bin/sh script, so the line above is ignored:
+# keep everything POSIX sh (no pipefail, no [[ ]], no arrays).
+set -eux
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
@@ -8,7 +10,9 @@ apt-get -y upgrade
 apt-get install -y ca-certificates curl unattended-upgrades
 
 # Docker Engine + compose plugin
-curl -fsSL https://get.docker.com | sh
+curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+sh /tmp/get-docker.sh
+rm -f /tmp/get-docker.sh
 usermod -aG docker ubuntu
 systemctl enable --now docker
 

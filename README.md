@@ -43,6 +43,8 @@ npm run typecheck
 
 ## Production hosting
 
+**Live deployment:** every merge to `main` is tested and then deployed to AWS Lightsail by GitHub Actions. See [deploy/AWS.md](deploy/AWS.md) for how that is set up and how to maintain it. The rest of this section describes running the stack on any server.
+
 The repository includes a complete stack: the app, [Caddy](https://caddyserver.com) for automatic HTTPS, and [coturn](https://github.com/coturn/coturn) to relay encrypted media when devices are on different networks (for example, the parent at the office on mobile data).
 
 On a small Linux VM with Docker (1 vCPU / 1 GB is plenty for many families):
