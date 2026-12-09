@@ -83,6 +83,10 @@ export interface BabyStatus {
   battery: { level: number; charging: boolean } | null;
   camera: boolean;
   showingParent: boolean;
+  /** Device id of the parent whose camera is on the baby screen, if any. */
+  showingParentId?: string | null;
+  /** Parent devices watching right now. */
+  watching?: string[];
 }
 
 // ---------- age stages ----------

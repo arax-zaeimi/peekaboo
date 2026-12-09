@@ -29,6 +29,7 @@ export function showWatch(s: Session, babyId: string): () => void {
   const placeholder = h('div', { class: 'placeholder' }, h('div', { class: 'spinner light', 'aria-hidden': 'true' }), h('p', {}, 'Connecting securely…'));
   const pill = h('span', { class: 'pill' }, 'Connecting…');
   const showingBanner = h('div', { class: 'showing-banner', hidden: true }, icon('camera', 'icon small'), 'Your baby can see and hear you');
+  const others = h('div', { class: 'others', hidden: true, 'aria-live': 'polite' });
 
   const listenBtn = h('button', { class: 'tool on', type: 'button', 'aria-pressed': 'true' }, icon('speaker'), h('span', {}, 'Sound'));
   const talkBtn = h('button', { class: 'tool', type: 'button' }, icon('mic'), h('span', {}, 'Hold to talk'));
@@ -63,7 +64,7 @@ export function showWatch(s: Session, babyId: string): () => void {
   const log = h('ol', { class: 'log' }, h('li', { class: 'empty' }, 'No alerts yet.'));
   const notifyBtn = h('button', { class: 'btn ghost small', type: 'button', hidden: !('Notification' in window) || Notification.permission !== 'default' }, icon('bell', 'icon small'), 'Turn on notifications');
 
-  const videoBox = h('div', { class: 'video-box' }, feed, placeholder, selfView, showingBanner,
+  const videoBox = h('div', { class: 'video-box' }, feed, placeholder, selfView, showingBanner, others,
     h('div', { class: 'tools' }, listenBtn, talkBtn, showBtn, fullBtn));
 
   mount(h('div', { class: 'page watch-page' },
@@ -146,11 +147,12 @@ export function showWatch(s: Session, babyId: string): () => void {
   };
   talkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); talk(true); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => talkBtn.addEventListener(ev, () => { if (talkBtn.classList.contains('on')) talk(false); }));
-  showBtn.onclick = async () => {
-    const on = !call.showing;
+  let showSince = 0;
+  const setShow = async (on: boolean) => {
     showBtn.disabled = true;
     try {
       const cam = await call.setShowMe(on);
+      if (cam) showSince = Date.now();
       selfView.srcObject = cam;
       selfView.hidden = !cam;
       showingBanner.hidden = !cam;
@@ -163,13 +165,26 @@ export function showWatch(s: Session, babyId: string): () => void {
       showBtn.disabled = false;
     }
   };
+  showBtn.onclick = () => void setShow(!call.showing);
   fullBtn.onclick = () => { videoBox.requestFullscreen?.().catch(() => {}); };
 
   // ---------- status, meters, alerts ----------
   const samples: { sound: number; motion: number }[] = [];
   let lastStatusAt = 0;
+  const nameOf = (id: string) => s.device(id)?.name ?? 'Another parent';
   function onStatus(st: BabyStatus) {
     lastStatusAt = Date.now();
+    // Other parents watching at the same time, and whose camera the baby sees.
+    const also = (st.watching ?? []).filter((id) => id !== s.identity.id).map(nameOf);
+    const shownBy = st.showingParentId && st.showingParentId !== s.identity.id ? nameOf(st.showingParentId) : '';
+    const parts = [also.length ? `Also watching: ${also.join(', ')}` : '', shownBy ? `${shownBy} is on the baby screen` : ''].filter(Boolean);
+    others.textContent = parts.join(' · ');
+    others.hidden = !parts.length;
+    // Another parent tapped Show me after us: the baby now sees them, so turn our camera off.
+    if (call.showing && shownBy && Date.now() - showSince > 4000) {
+      toast(`${shownBy} is on the baby screen now, so your camera was turned off.`);
+      void setShow(false);
+    }
     samples.push({ sound: st.sound, motion: st.motion });
     if (samples.length > 120) samples.shift();
     soundVal.textContent = String(st.sound);

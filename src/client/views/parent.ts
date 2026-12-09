@@ -63,11 +63,21 @@ async function approvalsBox(s: Session): Promise<HTMLElement> {
 // ---------- home ----------
 export function showHome(s: Session): Cleanup {
   const babies = h('div', { class: 'cards' });
+  const parents = h('div', { class: 'people' });
   const approvals = h('div');
   const conn = h('p', { class: 'conn-note', hidden: true }, 'Reconnecting to Peekaboo…');
 
   const render = () => {
     conn.hidden = s.sig.up;
+    parents.replaceChildren(
+      ...s.devices.filter((d) => d.role === 'parent').map((d) => {
+        const me = d.id === s.identity.id;
+        const on = me || (d.trusted && s.online.has(d.id));
+        return h('span', { class: `person ${on ? 'online' : ''}`, title: on ? 'Online' : `Last seen ${timeAgo(d.lastSeen)}` },
+          h('span', { class: 'status-dot' }), d.name, me ? h('small', {}, ' (this device)') : null);
+      }),
+      h('a', { class: 'btn ghost small', href: '#add-parent' }, icon('plus', 'icon small'), 'Add a parent'),
+    );
     const list = s.devices.filter((d) => d.role === 'baby');
     if (!list.length) {
       babies.replaceChildren(h('div', { class: 'empty' },
@@ -88,6 +98,9 @@ export function showHome(s: Session): Cleanup {
       approvals,
       h('h2', { class: 'section-title' }, 'Baby screens'),
       babies,
+      h('h2', { class: 'section-title' }, 'Parents'),
+      h('p', { class: 'hint' }, 'Every parent here can watch and control the baby screens, at the same time.'),
+      parents,
       h('p', { class: 'trust' }, icon('lock', 'icon small'), 'Encrypted end to end. Only devices you approved can see the camera.'),
     ),
   ));
@@ -142,16 +155,20 @@ export function showAdd(s: Session, role: Role): Cleanup {
       body.replaceChildren(
         h('div', { class: 'pair-grid' },
           h('div', { class: 'qr-wrap' }, qrCanvas(url, 260)),
-          h('ol', { class: 'steps' },
-            h('li', {}, role === 'baby' ? 'Take the tablet or phone for your baby.' : 'Take the other parent’s phone.'),
-            h('li', {}, 'Open its camera and point it at this code.'),
-            h('li', {}, 'Tap the link that appears and follow the steps.'),
-            h('li', {}, 'Come back here and tap ', h('strong', {}, 'Allow'), '.'),
-          ),
+          role === 'baby'
+            ? h('ol', { class: 'steps' },
+                h('li', {}, 'On the baby’s tablet or phone, open ', h('strong', {}, location.host), ' and tap ', h('strong', {}, 'This is for my baby'), '.'),
+                h('li', {}, 'Hold this phone up to it, so this code shows in its camera picture.'),
+                h('li', {}, 'Give it a name, then come back here and tap ', h('strong', {}, 'Allow'), '.'),
+              )
+            : h('ol', { class: 'steps' },
+                h('li', {}, 'On the other parent’s phone, open ', h('strong', {}, location.host), ' and tap ', h('strong', {}, 'I’m a parent'), ', then ', h('strong', {}, 'Yes, join them'), '.'),
+                h('li', {}, 'Point that phone at this code.'),
+                h('li', {}, 'Come back here and tap ', h('strong', {}, 'Allow'), '.'),
+              ),
         ),
-        h('details', { class: 'manual' },
-          h('summary', {}, 'Can’t scan?'),
-          h('p', {}, 'On that device, go to ', h('strong', {}, `${location.host}/pair`), ' and type:'),
+        h('div', { class: 'manual' },
+          h('p', {}, 'No camera? Type this code on the other device instead:'),
           h('p', { class: 'code' }, formatCode(inv.code)),
         ),
         h('p', { class: 'hint' }, 'Code works for ', countdown, '. Don’t share it: anyone with it could ask to join.'),
