@@ -32,6 +32,8 @@ export type CallState = 'connecting' | 'live' | 'reconnecting' | 'not-started' |
 export interface ParentCallEvents {
   state(s: CallState): void;
   stream(s: MediaStream): void;
+  /** What the baby screen is showing right now (its scene canvas), as low-rate video. */
+  screen?(s: MediaStream): void;
   status(s: BabyStatus): void;
 }
 
@@ -83,6 +85,8 @@ export class ParentCall {
     const stale = () => this.closed || this.pc !== pc || pc.signalingState === 'closed';
     this.vSender = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
     this.aSender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+    // A third media line, receive only: the baby screen's own picture. Older baby screens leave it unused.
+    const screenTx = pc.addTransceiver('video', { direction: 'recvonly' });
     await this.vSender.replaceTrack(this.cam?.getVideoTracks()[0] ?? null);
     await this.aSender.replaceTrack(this.mic?.getAudioTracks()[0] ?? null);
     if (stale()) return;
@@ -98,7 +102,11 @@ export class ParentCall {
     dc.onopen = () => { if (this.showing) this.send({ type: 'show-parent', on: true }); };
 
     const remote = new MediaStream();
-    pc.ontrack = (e) => { remote.addTrack(e.track); this.ev.stream(remote); };
+    pc.ontrack = (e) => {
+      if (e.transceiver === screenTx) { this.ev.screen?.(new MediaStream([e.track])); return; }
+      remote.addTrack(e.track);
+      this.ev.stream(remote);
+    };
     pc.onicecandidate = (e) => {
       if (e.candidate && this.session === session) this.sig.send(this.baby.id, { k: 'ice', session, c: e.candidate.toJSON() });
     };
@@ -253,6 +261,17 @@ export class ParentCall {
 }
 
 // ======================= baby side =======================
+
+/** Keeps the screen picture cheap: about 480 px wide, 10 frames a second, 200 kbit/s. */
+async function limitScreen(sender: RTCRtpSender, track: MediaStreamTrack): Promise<void> {
+  try {
+    const p = sender.getParameters();
+    if (!p.encodings?.length) return;
+    const width = track.getSettings().width ?? 480;
+    p.encodings[0] = { ...p.encodings[0], maxBitrate: 200_000, maxFramerate: 10, scaleResolutionDownBy: Math.max(1, width / 480) };
+    await sender.setParameters(p);
+  } catch { /* the browser picks its own limits */ }
+}
 interface BabySession {
   pc: RTCPeerConnection;
   parentId: string;
@@ -282,6 +301,8 @@ export class BabyHost {
     private trusted: (id: string) => Peer | undefined,
     private getStream: () => MediaStream | null,
     private ev: BabyHostEvents,
+    /** The baby screen's own picture, sent to parents as a small extra video. */
+    private getScreen: () => MediaStreamTrack | null = () => null,
   ) {
     this.off = sig.on((m) => {
       if (m.t === 'signal') this.chain = this.chain.then(() => this.onSignal(m.from, m.data)).catch((e) => console.warn('signal', e));
@@ -329,7 +350,15 @@ export class BabyHost {
 
     await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
     for (const t of stream.getTracks()) pc.addTrack(t, stream); // reuses the offered transceivers
+    // A parent that offered a second video line gets the screen picture on it.
+    const screen = this.getScreen();
+    const screenTx = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video' && !t.sender.track);
+    if (screen && screenTx) {
+      screenTx.direction = 'sendonly';
+      await screenTx.sender.replaceTrack(screen);
+    }
     await pc.setLocalDescription(await pc.createAnswer());
+    if (screen && screenTx) await limitScreen(screenTx.sender, screen);
     s.ready = true;
     for (const c of s.queue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
     this.sig.send(parent.id, await signedSdp(this.me, parent.id, d.session, pc.localDescription!.toJSON()));

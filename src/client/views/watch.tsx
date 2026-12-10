@@ -1,6 +1,6 @@
 import {
   BellIcon, CameraIcon, DownloadIcon, ExpandIcon, ImageIcon, Loader2Icon, MicIcon, MoonIcon, MusicIcon, PlayIcon, Share2Icon,
-  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon,
+  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ageLabel, STAGES, stageFor, type Ambient, type BabyStatus, type Mode } from '../../shared/protocol';
@@ -37,6 +37,8 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
   const info = s.device(babyId);
   const feed = useRef<HTMLVideoElement>(null);
   const selfView = useRef<HTMLVideoElement>(null);
+  const screenView = useRef<HTMLVideoElement>(null);
+  const [hasScreen, setHasScreen] = useState(false);
   const videoBox = useRef<HTMLDivElement>(null);
   const spark = useRef<HTMLCanvasElement>(null);
   const call = useRef<ParentCall | null>(null);
@@ -101,6 +103,13 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
         const v = feed.current!;
         if (v.srcObject !== stream) v.srcObject = stream;
         v.play().catch(() => {});
+      },
+      screen(stream) {
+        const v = screenView.current;
+        if (!v) return;
+        v.srcObject = stream;
+        v.play().catch(() => {});
+        setHasScreen(true);
       },
       status: (x) => onStatus(x),
     });
@@ -250,7 +259,7 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
                 </div>
               </div>
             )}
-            <video ref={selfView} playsInline autoPlay muted className={cn('mirror absolute top-3 right-3 w-[26%] rounded-xl border-2 border-white/80 shadow-lg', !showing && 'hidden')} />
+            <ScreenMirror screenRef={screenView} selfRef={selfView} hasScreen={hasScreen && live} showingMe={showing} shownBy={shownBy} />
             {flash && <div className="absolute inset-0 bg-white/70" />}
             <div className="absolute top-3 left-3 grid gap-2">
               {showing && <Badge className="bg-primary/90"><VideoIcon /> Your baby can see and hear you</Badge>}
@@ -385,6 +394,92 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
 
       <PhotoDialog photo={viewing} name={info.name} onClose={() => setViewing(null)} />
     </div>
+  );
+}
+
+type Corner = 'tl' | 'tr' | 'bl' | 'br';
+// Bottom corners sit above the toolbar.
+const CORNERS: Record<Corner, string> = { tl: 'top-3 left-3', tr: 'top-3 right-3', bl: 'bottom-24 left-3', br: 'bottom-24 right-3' };
+
+/**
+ * A small box over the video showing what is on the baby screen right now. Drag it to any
+ * corner; it remembers where. While this parent uses Show me, the baby sees them, so the box
+ * shows this parent's own camera instead.
+ */
+function ScreenMirror({ screenRef, selfRef, hasScreen, showingMe, shownBy }: {
+  screenRef: React.RefObject<HTMLVideoElement | null>; selfRef: React.RefObject<HTMLVideoElement | null>;
+  hasScreen: boolean; showingMe: boolean; shownBy: string;
+}) {
+  const [corner, setCorner] = useState<Corner>(() => prefs.get<Corner>('mirrorCorner', 'tr'));
+  const [open, setOpen] = useState(() => prefs.get('mirrorOpen', true));
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  // The box takes the baby screen's shape (landscape tablet, portrait phone...).
+  const fit = (v: HTMLVideoElement) => {
+    if (v.videoWidth && v.videoHeight && box.current) box.current.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  };
+
+  const down = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    setDragging(true);
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || !box.current) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+    box.current.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  const up = () => {
+    const el = box.current, parent = el?.parentElement;
+    drag.current = null;
+    setDragging(false);
+    if (!el || !parent) return;
+    // Snap to the corner nearest to where it was dropped.
+    const r = el.getBoundingClientRect(), p = parent.getBoundingClientRect();
+    const right = r.left + r.width / 2 > p.left + p.width / 2;
+    const bottom = r.top + r.height / 2 > p.top + p.height / 2;
+    el.style.transform = '';
+    const c: Corner = `${bottom ? 'b' : 't'}${right ? 'r' : 'l'}`;
+    setCorner(c);
+    prefs.set('mirrorCorner', c);
+  };
+  const toggle = (on: boolean) => { setOpen(on); prefs.set('mirrorOpen', on); };
+
+  const visible = hasScreen || showingMe;
+  const caption = showingMe ? 'Baby sees you' : shownBy ? `Baby sees ${shownBy}` : 'Baby’s screen';
+  return (
+    <>
+      <div
+        ref={box}
+        className={cn('absolute z-10 w-[30%] max-w-56 min-w-28 touch-none overflow-hidden rounded-xl border-2 border-white/80 bg-black shadow-lg select-none aspect-video',
+          CORNERS[corner], dragging ? 'cursor-grabbing' : 'cursor-grab transition-[top,left,right,bottom]', (!visible || !open) && 'hidden')}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        aria-label={caption}
+      >
+        <video ref={screenRef} playsInline autoPlay muted onResize={(e) => fit(e.currentTarget)} onLoadedMetadata={(e) => fit(e.currentTarget)}
+          className={cn('pointer-events-none size-full object-contain', showingMe && 'hidden')} />
+        <video ref={selfRef} playsInline autoPlay muted className={cn('mirror pointer-events-none size-full object-cover', !showingMe && 'hidden')} />
+        {shownBy && !showingMe && (
+          <div className="absolute inset-0 grid place-items-center bg-black/60 p-2 text-center text-[11px] font-bold text-white">{shownBy} is on the screen</div>
+        )}
+        <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">{caption}</span>
+        <button type="button" onClick={() => toggle(false)} aria-label="Hide the baby’s screen"
+          className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 [&_svg]:size-3.5">
+          <XIcon />
+        </button>
+      </div>
+      {visible && !open && (
+        <button type="button" onClick={() => toggle(true)}
+          className={cn('absolute z-10 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur hover:bg-black/75 [&_svg]:size-4', CORNERS[corner])}>
+          <MonitorIcon /> Baby’s screen
+        </button>
+      )}
+    </>
   );
 }
 
