@@ -9,26 +9,33 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 ## How families use it
 
-1. **Parent**: open the site and tap **I'm a parent**, then **No, I'm the first**. That's the whole sign-up: no email, no password.
-2. **Add a baby screen**: the parent's phone shows a QR code. On the tablet, open the site and tap **This is for my baby**. Its camera opens inside Peekaboo; hold the phone up to it. (The code is also shown in letters, to type if there's no camera.) Tap **Join**.
-3. Back on the parent's phone, tap **Allow**.
-4. On the tablet, tap **Start**. Parents can now tap **Watch**.
+1. **Baby screen first.** On the tablet that will face the baby, open the site, tap **This is the baby's screen**, give it a name and the baby's age, and tap **Start**. That's the whole sign-up: no email, no password. Pictures start straight away.
+2. **Connect a phone.** Press and hold the round QR button in the top corner of the baby screen for about two seconds (a baby's quick taps do nothing). The grown-up panel opens with a QR code. Point the phone's camera at it and tap the link: the phone joins and goes live. No **Allow** step is needed, because the code was on the baby screen itself. The code changes every few minutes; the panel closes by itself after 3 minutes and the pictures continue.
+3. **Watch.** The phone opens the live view: video and sound, crying alerts, **Hold to talk**, **Show me** (the parent appears full screen on the baby screen), **Photo**, and the baby screen's controls (play, rest, sleep, age, screen time).
 
-**More parents**: on a parent's phone, tap **Add a parent** under **Parents** on the home screen. On the other phone, open the site and tap **I'm a parent**, then **Yes, join them**, and point it at the code. Every parent can watch and control the baby screen at the same time; each sees who else is watching. If two parents use **Show me**, the baby sees whoever tapped it last, and the other parent is told.
+**More parents.** Either scan the baby screen's code again from the other phone, or tap **Invite a parent** on a parent's home screen and send the link (it works for 24 hours, once). The new parent opens it, names their phone, and an existing parent taps **Allow**. Every parent can watch at the same time; each sees who else is watching.
+
+**Coming back.** Closing the tab ends the call. Opening Peekaboo again goes straight back to the live view of the baby screen watched last. If the connection drops (lock screen, Wi-Fi change), it reconnects by itself.
+
+**Photos.** Tap **Photo** while watching. The baby screen takes a full-resolution still from its camera and sends it over the encrypted call; tap **Download** or **Share**. Photos are kept only on the parent's phone and never pass through the server.
+
+**A second baby screen.** Start it like the first one, then on a parent's phone tap **+ Baby screen** and scan its code. It moves into the family.
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
 ## What the baby sees
 
-| Age | Approach | Scenes |
-|---|---|---|
-| 0–3 months | High-contrast black and white, slow movement | Bullseye, checkerboard, face, stripes |
-| 3–6 months | Black, white and red; slow objects to follow | Red ball, big shapes |
-| 6–12 months | Bold colour; tap and something happens | Peekaboo animals, tap sparkles, aquarium |
-| 12–24 months | Names and sounds | Animal names, pop the bubbles |
-| 2–3 years | Shapes, colours, counting | Shapes and colours, count to five |
+Each age stage has at least 12 scenes, and the screen changes scene by itself every few minutes. A parent can also pick a scene from the watch screen.
 
-All pictures are drawn in code and all sounds are synthesized. Sessions end on a timer (the WHO advises no sedentary screen time before age 2), after which a dim rest screen shows. **Sleep** mode keeps the screen dark and only monitors.
+| Age | Approach | Examples |
+|---|---|---|
+| 0–3 months | High-contrast black and white, slow movement | Bullseye, spiral, crib mobile, black and white friends, sunburst |
+| 3–6 months | Black, white and red; slow objects to follow | Red ball, caterpillar, swinging ball, beating heart |
+| 6–12 months | Bold colour; tap and something happens | Peekaboo, balloons, bath ducks, starry night, xylophone |
+| 12–24 months | Names and sounds | Animals (50), things that go, food, around the house, old barn, where is my nose? |
+| 2–3 years | Shapes, colours, counting, letters | Counting, ABC, find it!, big and small, colours |
+
+Pictures are drawn in code or use the device's own emoji, and all sounds are synthesized, so there are no downloads. Sessions end on a timer (the WHO advises no sedentary screen time before age 2), after which a dim rest screen shows. **Sleep** mode keeps the screen dark and only monitors.
 
 ## Development
 
@@ -37,7 +44,7 @@ Requires Node.js 22.13 or later.
 ```bash
 npm install
 npm run dev        # http://localhost:8080, plus https://<your-LAN-IP>:8443 for phones
-npm test           # server, API, security and crypto tests
+npm test           # server, API, security, crypto and scene tests
 npm run typecheck
 ```
 
@@ -77,9 +84,10 @@ The app container runs read-only, as a non-root user, with all Linux capabilitie
 ```
 src/shared/     crypto (device keys, invite codes, signatures) and message types
 src/server/     HTTP API, WebSocket relay, SQLite storage, security headers, rate limits
-src/client/     the web app: onboarding, parent home, watch screen, baby screen
+src/client/     the web app (React and shadcn/ui): setup, parent home, watch screen, baby screen
+  components/   shared UI; ui/ holds the shadcn/ui components
   lib/          identity & trust, WebRTC calls, signaling, storage
-  baby/         scenes and sounds
+  baby/         scene engine, scenes, picture collections and sounds
 deploy/         Caddy and coturn configuration
 test/           Vitest suites
 ```

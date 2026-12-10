@@ -10,14 +10,21 @@ const Mac = b64u(43);
 const Sig = z.string().min(40).max(120).regex(/^[A-Za-z0-9_-]+$/);
 const LookupId = b64u(22);
 
-export const CreateFamily = z.object({ pub: PubKey, name: Name }).strict();
+/** A family is started by its first device: usually the baby screen, or a parent. */
+export const CreateFamily = z.object({ pub: PubKey, name: Name, role: Role.default('parent') }).strict();
 
 export const CreateInvite = z.object({
   lookupId: LookupId,
   role: Role,
   roster: z.array(z.object({ id: DeviceId, pub: PubKey, role: Role }).strict()).min(1).max(30),
   rosterMac: Mac,
+  /** short: a code shown on screen (10 minutes). long: a link sent to someone (24 hours). */
+  ttl: z.enum(['short', 'long']).default('short'),
 }).strict();
+
+export const CancelInvite = z.object({ lookupId: LookupId }).strict();
+
+export const AdoptOffer = z.object({ lookupId: LookupId }).strict();
 
 export const OpenInvite = z.object({ lookupId: LookupId }).strict();
 

@@ -3,7 +3,7 @@
 // signatures. No video, audio, images, baby details or IP addresses.
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
-import type { DeviceInfo, PendingClaim, Role, RosterEntry } from '../shared/protocol.js';
+import type { DeviceInfo, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../shared/protocol.js';
 
 export interface DeviceRow {
   id: string;
@@ -15,7 +15,7 @@ export interface DeviceRow {
   created_at: number;
 }
 
-interface InviteRow {
+export interface InviteRow {
   lookup_id: string;
   family_id: string;
   inviter_id: string;
@@ -91,12 +91,12 @@ export class Store {
     }
   }
 
-  createFamily(familyId: string, d: { id: string; name: string; pub: string; tokenHash: string }): void {
+  createFamily(familyId: string, d: { id: string; name: string; pub: string; role: Role; tokenHash: string }): void {
     const now = Date.now();
     this.tx(() => {
       this.db.prepare('INSERT INTO families (id, created_at) VALUES (?, ?)').run(familyId, now);
       this.db.prepare('INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)')
-        .run(d.id, familyId, 'parent', d.name, d.pub, d.tokenHash, now);
+        .run(d.id, familyId, d.role, d.name, d.pub, d.tokenHash, now);
     });
   }
 
@@ -167,11 +167,27 @@ export class Store {
   }
 
   /** An open, unclaimed, unexpired invite. Each look-up counts as an attempt; after 5 the invite is burned. */
-  openInvite(lookupId: string): { familyId: string; role: Role; roster: RosterEntry[]; rosterMac: string; expiresAt: number } | undefined {
-    const r = this.db.prepare('SELECT * FROM invites WHERE lookup_id = ?').get(lookupId) as InviteRow | undefined;
-    if (!r || r.claimed_by || r.expires_at <= Date.now() || r.attempts >= 5) return undefined;
+  openInvite(lookupId: string): OpenInviteResponse | undefined {
+    const r = this.liveInvite(lookupId);
+    if (!r || r.attempts >= 5) return undefined;
+    const inviter = this.device(r.inviter_id);
+    if (!inviter) return undefined;
     this.db.prepare('UPDATE invites SET attempts = attempts + 1 WHERE lookup_id = ?').run(lookupId);
-    return { familyId: r.family_id, role: r.role, roster: JSON.parse(r.roster) as RosterEntry[], rosterMac: r.roster_mac, expiresAt: r.expires_at };
+    return {
+      familyId: r.family_id, role: r.role, inviterRole: inviter.role, inviterName: inviter.name,
+      roster: JSON.parse(r.roster) as RosterEntry[], rosterMac: r.roster_mac, expiresAt: r.expires_at,
+    };
+  }
+
+  /** An unclaimed, unexpired invite, without counting a look-up. */
+  liveInvite(lookupId: string): InviteRow | undefined {
+    const r = this.db.prepare('SELECT * FROM invites WHERE lookup_id = ?').get(lookupId) as InviteRow | undefined;
+    return r && !r.claimed_by && r.expires_at > Date.now() ? r : undefined;
+  }
+
+  /** Withdraws an unclaimed invite. Only the device that made it can. */
+  cancelInvite(lookupId: string, inviterId: string): void {
+    this.db.prepare('DELETE FROM invites WHERE lookup_id = ? AND inviter_id = ? AND claimed_by IS NULL').run(lookupId, inviterId);
   }
 
   /** Atomically claims an invite and creates the new device. Returns the invite's family, or undefined. */

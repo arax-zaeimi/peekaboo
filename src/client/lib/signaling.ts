@@ -11,7 +11,24 @@ export class Signaling {
   private stopped = false;
   private backoff = 1000;
   private failures = 0;
+  private retryTimer = 0;
   up = false;
+
+  constructor() {
+    // Phones suspend background pages; reconnect at once when the page is back in front.
+    const wake = () => { if (document.visibilityState === 'visible') this.wake(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('online', () => this.wake());
+  }
+
+  /** Reconnects now instead of waiting for the next retry. */
+  wake(): void {
+    if (this.stopped || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return;
+    clearTimeout(this.retryTimer);
+    this.backoff = 1000;
+    this.connect();
+  }
 
   connect(): void {
     if (this.stopped) return;
@@ -37,7 +54,7 @@ export class Signaling {
       if (++this.failures === 3) {
         api.me().catch((err) => { if (err instanceof ApiError && err.status === 401) this.removed(); });
       }
-      setTimeout(() => this.connect(), this.backoff);
+      this.retryTimer = window.setTimeout(() => this.connect(), this.backoff);
       this.backoff = Math.min(15_000, this.backoff * 2);
     };
   }
@@ -62,6 +79,7 @@ export class Signaling {
 
   close(): void {
     this.stopped = true;
+    clearTimeout(this.retryTimer);
     this.ws?.close();
   }
 }

@@ -24,8 +24,10 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 export const api = {
   me: () => call<MeResponse>('GET', '/api/me'),
   ice: () => call<IceResponse>('GET', '/api/ice'),
-  createFamily: (b: { pub: string; name: string }) => call<{ id: string; familyId: string }>('POST', '/api/family', b),
-  createInvite: (b: { lookupId: string; role: Role; roster: RosterEntry[]; rosterMac: string }) => call<{ expiresAt: number }>('POST', '/api/invites', b),
+  createFamily: (b: { pub: string; name: string; role: Role }) => call<{ id: string; familyId: string }>('POST', '/api/family', b),
+  createInvite: (b: { lookupId: string; role: Role; roster: RosterEntry[]; rosterMac: string; ttl: 'short' | 'long' }) => call<{ expiresAt: number }>('POST', '/api/invites', b),
+  cancelInvite: (lookupId: string) => call('POST', '/api/invites/cancel', { lookupId }),
+  adopt: (lookupId: string) => call('POST', '/api/invites/adopt', { lookupId }),
   openInvite: (lookupId: string) => call<OpenInviteResponse>('POST', '/api/invites/open', { lookupId }),
   claimInvite: (b: { lookupId: string; pub: string; name: string; joinMac: string }) => call<{ id: string; familyId: string; role: Role }>('POST', '/api/invites/claim', b),
   pending: () => call<{ claims: PendingClaim[] }>('GET', '/api/invites/pending'),

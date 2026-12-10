@@ -5,8 +5,8 @@
 // answer is signed with the sending device's private key and checked against
 // its pinned public key. A relay or server in the middle therefore cannot
 // read, alter or redirect the call.
-import { randomId, sign, statements, verify, type DeviceKey } from '../../shared/crypto.js';
-import type { BabyCommand, BabyStatus, Role, SignalData } from '../../shared/protocol.js';
+import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
+import type { BabyCommand, BabyMessage, BabyStatus, PhotoChunk, Role, SignalData } from '../../shared/protocol.js';
 import type { Signaling } from './signaling.js';
 
 export interface Peer { id: string; pub: string; role: Role }
@@ -51,6 +51,8 @@ export class ParentCall {
   private cam: MediaStream | null = null;
   private talking = false;
   private closed = false;
+  private photos = new Map<string, { parts: (Uint8Array | undefined)[]; done: (b: Blob) => void }>();
+  private onPageHide = () => this.hangup();
   showing = false;
   state: CallState = 'connecting';
 
@@ -60,6 +62,8 @@ export class ParentCall {
         this.chain = this.chain.then(() => this.onSignal(m.data)).catch((e) => console.warn('signal', e));
       }
     });
+    // Closing the tab hangs up at once, so the baby screen stops showing this parent straight away.
+    window.addEventListener('pagehide', this.onPageHide);
   }
 
   private setState(s: CallState): void { this.state = s; this.ev.state(s); }
@@ -81,8 +85,9 @@ export class ParentCall {
     const dc = (this.dc = pc.createDataChannel('control', { ordered: true }));
     dc.onmessage = (e) => {
       try {
-        const m = JSON.parse(String(e.data)) as BabyStatus;
+        const m = JSON.parse(String(e.data)) as BabyMessage;
         if (m?.type === 'status') this.ev.status(m);
+        else if (m?.type === 'photo') this.onPhotoChunk(m);
       } catch { /* ignore */ }
     };
     dc.onopen = () => { if (this.showing) this.send({ type: 'show-parent', on: true }); };
@@ -151,8 +156,34 @@ export class ParentCall {
     }
   }
 
-  send(cmd: BabyCommand): void {
-    if (this.dc?.readyState === 'open') this.dc.send(JSON.stringify(cmd));
+  send(cmd: BabyCommand): boolean {
+    if (this.dc?.readyState !== 'open') return false;
+    this.dc.send(JSON.stringify(cmd));
+    return true;
+  }
+
+  /**
+   * Asks the baby screen for a full-quality photo from its own camera. It arrives over the
+   * encrypted data channel only. Resolves null if it doesn't come in time.
+   */
+  requestPhoto(timeoutMs = 6000): Promise<Blob | null> {
+    const id = randomId(9);
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => { this.photos.delete(id); resolve(null); }, timeoutMs);
+      this.photos.set(id, { parts: [], done: (b) => { clearTimeout(timer); resolve(b); } });
+      if (!this.send({ type: 'photo', id })) { clearTimeout(timer); this.photos.delete(id); resolve(null); }
+    });
+  }
+
+  private onPhotoChunk(m: PhotoChunk): void {
+    const p = this.photos.get(m.id);
+    if (!p || m.n > 400 || m.i < 0 || m.i >= m.n) return;
+    p.parts[m.i] = unb64u(m.data);
+    p.parts.length = m.n;
+    if ([...p.parts].every(Boolean)) {
+      this.photos.delete(m.id);
+      p.done(new Blob(p.parts as Uint8Array<ArrayBuffer>[], { type: 'image/jpeg' }));
+    }
   }
 
   private async ensureMic(): Promise<void> {
@@ -208,6 +239,7 @@ export class ParentCall {
     this.teardown();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.cam?.getTracks().forEach((t) => t.stop());
+    window.removeEventListener('pagehide', this.onPageHide);
     this.off();
   }
 }
@@ -307,6 +339,24 @@ export class BabyHost {
   /** The parent device a call session belongs to. */
   parentOf(session: string): string | null {
     return this.sessions.get(session)?.parentId ?? null;
+  }
+
+  /** Sends a message to one parent's call only (used for photos). */
+  sendTo(session: string, msg: BabyMessage): boolean {
+    const dc = this.sessions.get(session)?.dc;
+    if (dc?.readyState !== 'open') return false;
+    dc.send(JSON.stringify(msg));
+    return true;
+  }
+
+  /** Sends a JPEG to one parent in pieces small enough for any browser's data channel. */
+  async sendPhoto(session: string, id: string, blob: Blob): Promise<void> {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const size = 48 * 1024;
+    const n = Math.ceil(bytes.length / size);
+    for (let i = 0; i < n; i++) {
+      if (!this.sendTo(session, { type: 'photo', id, i, n, data: b64u(bytes.subarray(i * size, (i + 1) * size)) })) return;
+    }
   }
 
   broadcast(status: BabyStatus): void {

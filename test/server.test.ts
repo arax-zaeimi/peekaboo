@@ -53,18 +53,17 @@ class Client {
   }
 }
 
-async function newFamily(name = 'Parent phone') {
+async function newFamily(name = 'Parent phone', role: 'parent' | 'baby' = 'parent') {
   const p = await new Client().init();
-  const r = await p.req('POST', '/api/family', { pub: p.key.pub, name });
+  const r = await p.req('POST', '/api/family', { pub: p.key.pub, name, role });
   expect(r.status).toBe(200);
   return { parent: p, familyId: r.data.familyId as string };
 }
 
-/** Runs the whole invite flow the way the browser does. */
-async function pair(parent: Client, familyId: string, role: 'baby' | 'parent', name = 'Living room tablet') {
-  const code = newInviteCode();
+/** Runs the whole invite flow the way the browser does. `parent` is the inviting device. */
+async function pair(parent: Client, familyId: string, role: 'baby' | 'parent', name = 'Living room tablet', inviterRole: 'parent' | 'baby' = 'parent', code = newInviteCode()) {
   const { lookupId, macKey } = await inviteKeys(code);
-  const roster = [{ id: parent.key.id, pub: parent.key.pub, role: 'parent' as const }];
+  const roster = [{ id: parent.key.id, pub: parent.key.pub, role: inviterRole }];
   const rosterMac = await mac(macKey, statements.roster(familyId, role, roster));
   expect((await parent.req('POST', '/api/invites', { lookupId, role, roster, rosterMac })).status).toBe(200);
 
@@ -137,6 +136,70 @@ describe('pairing', () => {
   });
 });
 
+describe('baby screen first', () => {
+  it('lets a baby screen start a family and approve the parents who scan it', async () => {
+    const { parent: baby, familyId } = await newFamily('Nursery tablet', 'baby');
+    const me = await baby.req<MeResponse>('GET', '/api/me');
+    expect(me.data.device).toMatchObject({ role: 'baby', approved: true });
+    const { dev: phone } = await pair(baby, familyId, 'parent', 'Dad phone', 'baby');
+    const pm = await phone.req<MeResponse>('GET', '/api/me');
+    expect(pm.data.device).toMatchObject({ role: 'parent', approved: true });
+    const e = pm.data.devices.find((d) => d.id === phone.key.id)!.endorsements[0]!;
+    expect(e.signer).toBe(baby.key.id);
+  });
+
+  it('shows who made a code, and withdraws a code when asked', async () => {
+    const { parent: baby, familyId } = await newFamily('Nursery tablet', 'baby');
+    const { lookupId, macKey } = await inviteKeys(newInviteCode());
+    const roster = [{ id: baby.key.id, pub: baby.key.pub, role: 'baby' as const }];
+    await baby.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac: await mac(macKey, statements.roster(familyId, 'parent', roster)) });
+    const other = await new Client().init();
+    const open = await other.req<OpenInviteResponse>('POST', '/api/invites/open', { lookupId });
+    expect(open.data).toMatchObject({ inviterRole: 'baby', inviterName: 'Nursery tablet', role: 'parent' });
+    expect((await baby.req('POST', '/api/invites/cancel', { lookupId })).status).toBe(200);
+    expect((await other.req('POST', '/api/invites/open', { lookupId })).status).toBe(404);
+  });
+
+  it('makes invite links last a day and codes on screen ten minutes', async () => {
+    const { parent, familyId } = await newFamily();
+    const roster = [{ id: parent.key.id, pub: parent.key.pub, role: 'parent' as const }];
+    const mk = async (ttl?: string) => {
+      const { lookupId, macKey } = await inviteKeys(newInviteCode());
+      const r = await parent.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac: await mac(macKey, roster), ...(ttl ? { ttl } : {}) });
+      return r.data.expiresAt - Date.now();
+    };
+    expect(await mk()).toBeLessThanOrEqual(10 * 60_000);
+    expect(await mk('long')).toBeGreaterThan(23 * 3600_000);
+  });
+
+  it('brings a lone baby screen into a parent\'s family when the parent scans it', async () => {
+    const { parent, familyId } = await newFamily();
+    const { parent: baby, familyId: babyFamily } = await newFamily('New tablet', 'baby');
+    const { lookupId, macKey } = await inviteKeys(newInviteCode());
+    const roster = [{ id: baby.key.id, pub: baby.key.pub, role: 'baby' as const }];
+    await baby.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac: await mac(macKey, statements.roster(babyFamily, 'parent', roster)) });
+    const b = await baby.ws();
+    const offer = b.next('adopt-offer');
+    expect((await parent.req('POST', '/api/invites/adopt', { lookupId })).status).toBe(200);
+    expect(await offer).toEqual({ t: 'adopt-offer', lookupId });
+    b.ws.close();
+    // The baby screen leaves its own family (it is alone there), then joins the parent's with a derived code.
+    expect((await baby.req('POST', '/api/family/delete', {})).status).toBe(200);
+    const { dev } = await pair(parent, familyId, 'baby', 'New tablet');
+    expect((await dev.req<MeResponse>('GET', '/api/me')).data.device).toMatchObject({ role: 'baby', approved: true, familyId });
+  });
+
+  it('refuses to take a baby screen that already has parents', async () => {
+    const { parent: baby, familyId: babyFamily } = await newFamily('Tablet', 'baby');
+    await pair(baby, babyFamily, 'parent', 'Their phone', 'baby');
+    const { lookupId, macKey } = await inviteKeys(newInviteCode());
+    const roster = [{ id: baby.key.id, pub: baby.key.pub, role: 'baby' as const }];
+    await baby.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac: await mac(macKey, roster) });
+    const stranger = (await newFamily()).parent;
+    expect((await stranger.req('POST', '/api/invites/adopt', { lookupId })).status).toBe(409);
+  });
+});
+
 describe('access control', () => {
   it('blocks cross-site and origin-less POSTs', async () => {
     const c = await new Client().init();
@@ -150,14 +213,16 @@ describe('access control', () => {
     expect((await c.req('GET', '/api/me')).status).toBe(401);
   });
 
-  it('does not let a baby screen invite devices or remove others', async () => {
+  it('lets a baby screen invite parents, but not other baby screens, and not remove others', async () => {
     const { parent, familyId } = await newFamily();
     const { dev } = await pair(parent, familyId, 'baby');
-    const { lookupId, macKey } = await inviteKeys(newInviteCode());
     const roster = [{ id: dev.key.id, pub: dev.key.pub, role: 'baby' as const }];
-    const r = await dev.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac: await mac(macKey, roster) });
-    expect(r.status).toBe(403);
+    const a = await inviteKeys(newInviteCode());
+    expect((await dev.req('POST', '/api/invites', { lookupId: a.lookupId, role: 'parent', roster, rosterMac: await mac(a.macKey, roster) })).status).toBe(200);
+    const b = await inviteKeys(newInviteCode());
+    expect((await dev.req('POST', '/api/invites', { lookupId: b.lookupId, role: 'baby', roster, rosterMac: await mac(b.macKey, roster) })).status).toBe(403);
     expect((await dev.req('POST', '/api/devices/remove', { deviceId: parent.key.id })).status).toBe(403);
+    expect((await dev.req('POST', '/api/family/delete', {})).status).toBe(403);
   });
 
   it('keeps families apart', async () => {
@@ -166,9 +231,15 @@ describe('access control', () => {
     expect((await a.parent.req('POST', '/api/devices/remove', { deviceId: b.parent.key.id })).status).toBe(404);
   });
 
-  it('refuses to remove the last parent', async () => {
+  it('refuses to remove the last device of a family', async () => {
     const { parent } = await newFamily();
     expect((await parent.req('POST', '/api/devices/remove', { deviceId: parent.key.id })).status).toBe(409);
+  });
+
+  it('lets a parent leave while a baby screen stays in the family', async () => {
+    const { parent, familyId } = await newFamily();
+    await pair(parent, familyId, 'baby');
+    expect((await parent.req('POST', '/api/devices/remove', { deviceId: parent.key.id })).status).toBe(200);
   });
 
   it('rejects malformed input', async () => {
@@ -185,6 +256,17 @@ describe('access control', () => {
     expect(turn.urls).toEqual(['turn:turn.example.com:3478']);
     expect(turn.username).toMatch(new RegExp(`^\\d+:${parent.key.id}$`));
     expect((await new Client().req('GET', '/api/ice')).status).toBe(401);
+  });
+
+  it('gives the app page a fresh style nonce, and no other response', async () => {
+    const a = await fetch(base + '/');
+    const b = await fetch(base + '/pair');
+    const nonce = (r: Response) => /'nonce-([^']+)'/.exec(r.headers.get('content-security-policy') ?? '')?.[1];
+    const na = nonce(a), nb = nonce(b);
+    expect(na).toBeTruthy();
+    expect(na).not.toBe(nb);
+    expect(await a.text()).toContain(`content="${na}"`);
+    expect(nonce(await fetch(base + '/healthz'))).toBeUndefined();
   });
 
   it('sends strict security headers', async () => {

@@ -1,19 +1,18 @@
 // In-app QR scanner for pairing. Frames are decoded on this device only and never leave it.
-import jsQR from 'jsqr';
 import { normalizeCode } from '../../shared/crypto.js';
 
 export type Facing = 'user' | 'environment';
 
 export type QrResult = { code: string } | { error: 'other-site' | 'not-peekaboo' };
 
-/** Reads a pairing code from QR text: a link to /pair#CODE on this site, or a bare code. */
+/** Reads a pairing code from QR text: a link to /pair#CODE or /join#CODE on this site, or a bare code. */
 export function codeFromQr(text: string): QrResult {
   const raw = text.trim();
   if (/^https?:\/\//i.test(raw)) {
     let u: URL;
     try { u = new URL(raw); } catch { return { error: 'not-peekaboo' }; }
     if (u.origin !== location.origin) return { error: 'other-site' };
-    if (u.pathname !== '/pair') return { error: 'not-peekaboo' };
+    if (u.pathname !== '/pair' && u.pathname !== '/join') return { error: 'not-peekaboo' };
     const code = normalizeCode(u.hash.slice(1));
     return code ? { code } : { error: 'not-peekaboo' };
   }
@@ -34,6 +33,8 @@ export interface QrScanner {
  * Scanning stops when `onText` returns true. Throws if the camera can't be opened.
  */
 export async function startQrScanner(video: HTMLVideoElement, facing: Facing, onText: (text: string) => boolean): Promise<QrScanner> {
+  // The QR decoder is loaded only when a scanner opens (parents need it; baby screens never do).
+  const { default: jsQR } = await import('jsqr');
   let stream: MediaStream | null = null;
   let stopped = false;
   let timer = 0;
