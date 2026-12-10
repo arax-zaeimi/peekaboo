@@ -6,3 +6,9 @@ public/fonts/
 .env
 *.db
 *.db-*
+
+# Terraform: working files and local state (stack state lives in S3)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

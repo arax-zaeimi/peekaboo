@@ -1,0 +1,32 @@
+#!/bin/sh
+# First-boot script for a Terraform-built Peekaboo server.
+# Lightsail runs launch scripts with /bin/sh inside its own wrapper, so this part
+# stays POSIX: it writes the real script out and runs it with bash.
+cat > /root/peekaboo-first-boot.sh <<'FIRST_BOOT'
+#!/bin/bash
+set -euo pipefail
+
+# 1. App settings, read by docker compose (deploy/remote-deploy.sh needs this file).
+install -d -m 750 /opt/peekaboo
+( umask 077; cat > /opt/peekaboo/.env <<'ENV'
+DOMAIN=${domain}
+PUBLIC_IP=${public_ip}
+TURN_SECRET=${turn_secret}
+ENV
+)
+
+# 2. The SSH host key Terraform made, so GitHub can pin it before the first connection.
+( umask 077; cat > /etc/ssh/ssh_host_ed25519_key <<'KEY'
+${host_key}
+KEY
+)
+echo '${host_key_pub}' > /etc/ssh/ssh_host_ed25519_key.pub
+chmod 644 /etc/ssh/ssh_host_ed25519_key.pub
+systemctl restart ssh.service || true
+
+# 3. The standard launch script (deploy/lightsail-launch.sh): Docker, swap, updates, SSH hardening.
+${launch_script}
+FIRST_BOOT
+chmod 700 /root/peekaboo-first-boot.sh
+bash /root/peekaboo-first-boot.sh > /var/log/peekaboo-first-boot.log 2>&1
+rm -f /root/peekaboo-first-boot.sh

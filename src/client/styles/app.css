@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@source "../";
+
+/* Self-hosted Nunito: no requests to font services. */
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/nunito-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/nunito-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/nunito-latin-800-normal.woff2") format("woff2"); }
+
+/* shadcn/ui theme tokens. Dark follows the device setting (parents often check at night). */
+:root {
+  --radius: 0.9rem;
+  --background: oklch(0.985 0.006 75);
+  --foreground: oklch(0.24 0.03 290);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.03 290);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.03 290);
+  --primary: oklch(0.63 0.17 22);
+  --primary-foreground: oklch(0.99 0.005 30);
+  --secondary: oklch(0.95 0.015 290);
+  --secondary-foreground: oklch(0.3 0.04 290);
+  --muted: oklch(0.955 0.01 80);
+  --muted-foreground: oklch(0.5 0.03 290);
+  --accent: oklch(0.94 0.03 185);
+  --accent-foreground: oklch(0.32 0.06 190);
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.62 0.14 160);
+  --warning: oklch(0.76 0.15 75);
+  --border: oklch(0.91 0.012 290);
+  --input: oklch(0.89 0.015 290);
+  --ring: oklch(0.63 0.17 22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.17 0.025 295);
+    --foreground: oklch(0.95 0.01 290);
+    --card: oklch(0.215 0.03 295);
+    --card-foreground: oklch(0.95 0.01 290);
+    --popover: oklch(0.23 0.03 295);
+    --popover-foreground: oklch(0.95 0.01 290);
+    --primary: oklch(0.72 0.15 22);
+    --primary-foreground: oklch(0.2 0.03 20);
+    --secondary: oklch(0.28 0.035 295);
+    --secondary-foreground: oklch(0.93 0.01 290);
+    --muted: oklch(0.26 0.03 295);
+    --muted-foreground: oklch(0.72 0.03 290);
+    --accent: oklch(0.3 0.05 190);
+    --accent-foreground: oklch(0.9 0.05 185);
+    --destructive: oklch(0.66 0.2 25);
+    --success: oklch(0.72 0.14 160);
+    --warning: oklch(0.8 0.14 80);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.72 0.15 22);
+  }
+}
+
+@theme inline {
+  --font-sans: "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+}
+
+/* Shown before the app script runs. */
+.boot { display: grid; place-items: center; min-height: 100dvh; }
+.boot-spinner {
+  width: 2.5rem; height: 2.5rem; border-radius: 9999px;
+  border: 4px solid var(--border); border-top-color: var(--primary);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Front cameras show a mirror image, like a mirror. */
+.mirror { transform: scaleX(-1); }
+
+/* The hold-to-open ring on the baby screen's grown-up button. */
+@keyframes hold-fill { from { stroke-dashoffset: 113; } to { stroke-dashoffset: 0; } }
+.hold-ring { stroke-dasharray: 113; stroke-dashoffset: 113; }
+.holding .hold-ring { animation: hold-fill var(--hold-ms, 1500ms) linear forwards; }
+
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.live-dot { animation: live-pulse 1.6s ease-in-out infinite; }

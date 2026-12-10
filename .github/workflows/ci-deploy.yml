@@ -84,6 +84,8 @@ jobs:
       - name: Upload and deploy
         run: |
           for i in $(seq 1 12); do ssh app true && break; sleep 5; done
+          # A freshly built server installs Docker on first boot: wait for it to finish (up to 10 minutes).
+          for i in $(seq 1 60); do ssh app test -f /var/lib/peekaboo-bootstrap-done && break; echo "waiting for first boot ($i)"; sleep 10; done
           scp image.tar.gz docker-compose.yml deploy/Caddyfile deploy/turnserver.conf deploy/remote-deploy.sh app:/opt/peekaboo/incoming/
           ssh app "bash /opt/peekaboo/incoming/remote-deploy.sh $TAG"
 

@@ -18,6 +18,8 @@ export interface Config {
   /** Optional self-signed HTTPS port for testing phones on the local network. */
   devHttpsPort: number | null;
   inviteTtlMs: number;
+  /** Invite links sent to another parent last longer than codes shown on screen. */
+  linkTtlMs: number;
   /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute. */
   limits: { family: number; invite: number; api: number };
 }
@@ -36,6 +38,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     turnTtlSec: 3600,
     devHttpsPort: env.DEV_HTTPS_PORT ? Number(env.DEV_HTTPS_PORT) : null,
     inviteTtlMs: 10 * 60 * 1000,
+    linkTtlMs: 24 * 60 * 60 * 1000,
     limits: { family: 10, invite: 20, api: 120 },
     ...overrides,
   };

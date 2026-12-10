@@ -24,6 +24,9 @@ export interface MeResponse {
 export interface OpenInviteResponse {
   familyId: string;
   role: Role;
+  /** Role of the device that made the code. */
+  inviterRole: Role;
+  inviterName: string;
   roster: RosterEntry[];
   rosterMac: string;
   expiresAt: number;
@@ -43,7 +46,9 @@ export type ServerMessage =
   | { t: 'presence'; online: string[] }
   | { t: 'signal'; from: string; data: SignalData }
   | { t: 'devices-changed' }
-  | { t: 'invite-claimed'; lookupId: string };
+  | { t: 'invite-claimed'; lookupId: string }
+  /** A parent of another family scanned this baby screen's code and offers to bring it into their family. */
+  | { t: 'adopt-offer'; lookupId: string };
 
 export type ClientMessage = { t: 'signal'; to: string; data: SignalData };
 
@@ -66,7 +71,14 @@ export type BabyCommand =
   | { type: 'extend' }
   | { type: 'ambient'; sound: Ambient; on: boolean }
   | { type: 'volume'; value: number }
-  | { type: 'show-parent'; on: boolean };
+  | { type: 'show-parent'; on: boolean }
+  /** Asks the baby screen for a full-quality still from its own camera. */
+  | { type: 'photo'; id: string };
+
+/** A photo travels from the baby screen in pieces, over the encrypted data channel only. */
+export interface PhotoChunk { type: 'photo'; id: string; i: number; n: number; data: string }
+
+export type BabyMessage = BabyStatus | PhotoChunk;
 
 export interface BabyStatus {
   type: 'status';

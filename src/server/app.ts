@@ -27,7 +27,8 @@ interface Ctx {
 }
 
 type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
-interface Route { auth: 'none' | 'any' | 'parent'; handler: Handler }
+/** none: anyone. any: any device of a family, even one waiting for approval. member: an approved device. parent: an approved parent. */
+interface Route { auth: 'none' | 'any' | 'member' | 'parent'; handler: Handler }
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -41,7 +42,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths that are views of the single-page app. */
-const APP_PATHS = new Set(['/', '/pair', '/index.html']);
+const APP_PATHS = new Set(['/', '/pair', '/join', '/index.html']);
 
 export function createApp(store: Store, hub: Hub, cfg: Config) {
   const limits = {
@@ -72,7 +73,7 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
         if (store.deviceExists(id)) throw new HttpError(409, 'This device is already set up.');
         const token = newToken();
         const familyId = crypto.randomBytes(16).toString('base64url');
-        store.createFamily(familyId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token) });
+        store.createFamily(familyId, { id, name: b.name, pub: b.pub, role: b.role, tokenHash: hashToken(token) });
         setDeviceCookie(ctx.req, ctx.res, cfg, token);
         return { id, familyId };
       },
@@ -97,13 +98,15 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
     },
 
     'POST /api/invites': {
-      auth: 'parent',
+      auth: 'member',
       handler(ctx) {
         const b = parse(S.CreateInvite, ctx.body);
         const me = ctx.device!;
-        if (store.activeInvites(me.family_id) >= 5) throw new HttpError(429, 'Too many open invitations. Wait a few minutes.');
-        const expiresAt = Date.now() + cfg.inviteTtlMs;
-        if (!store.createInvite({ ...b, familyId: me.family_id, inviterId: me.id, expiresAt })) {
+        // A baby screen shows a code so parents can connect; only a parent can add another baby screen.
+        if (me.role === 'baby' && b.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
+        if (store.activeInvites(me.family_id) >= 8) throw new HttpError(429, 'Too many open invitations. Wait a few minutes.');
+        const expiresAt = Date.now() + (b.ttl === 'long' ? cfg.linkTtlMs : cfg.inviteTtlMs);
+        if (!store.createInvite({ lookupId: b.lookupId, role: b.role, roster: b.roster, rosterMac: b.rosterMac, familyId: me.family_id, inviterId: me.id, expiresAt })) {
           throw new HttpError(409, 'Please try again.');
         }
         return { expiresAt };
@@ -138,13 +141,42 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
       },
     },
 
-    'GET /api/invites/pending': {
+    'POST /api/invites/cancel': {
+      auth: 'member',
+      handler(ctx) {
+        const b = parse(S.CancelInvite, ctx.body);
+        store.cancelInvite(b.lookupId, ctx.device!.id);
+        return { ok: true };
+      },
+    },
+
+    // A parent scanned the code of a baby screen that is on its own (no parents yet) in another
+    // family. Tell that baby screen; it then joins the parent's family with a code derived from
+    // the one it showed, which only the scanning parent can know.
+    'POST /api/invites/adopt': {
       auth: 'parent',
+      handler(ctx) {
+        const b = parse(S.AdoptOffer, ctx.body);
+        const me = ctx.device!;
+        const inv = store.liveInvite(b.lookupId);
+        const baby = inv ? store.device(inv.inviter_id) : undefined;
+        if (!inv || !baby || baby.role !== 'baby') throw new HttpError(404, 'This code has expired. Ask for a new one.');
+        if (baby.family_id === me.family_id) throw new HttpError(409, 'This baby screen is already in your family.');
+        if (store.familyDevices(baby.family_id).some((d) => d.role === 'parent')) {
+          throw new HttpError(409, 'This baby screen belongs to another family.');
+        }
+        hub.notifyDevice(baby.id, { t: 'adopt-offer', lookupId: b.lookupId });
+        return { ok: true };
+      },
+    },
+
+    'GET /api/invites/pending': {
+      auth: 'member',
       handler: (ctx) => ({ claims: store.pendingClaims(ctx.device!.id) }),
     },
 
     'POST /api/endorse': {
-      auth: 'parent',
+      auth: 'member',
       async handler(ctx) {
         const b = parse(S.Endorse, ctx.body);
         const me = ctx.device!;
@@ -177,10 +209,8 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
         const me = ctx.device!;
         if (me.role !== 'parent' && b.deviceId !== me.id) throw new HttpError(403, 'Only a parent can do that.');
         const target = requireFamilyDevice(ctx, b.deviceId);
-        if (target.role === 'parent') {
-          const parents = store.familyDevices(me.family_id).filter((d) => d.role === 'parent');
-          if (parents.length <= 1) throw new HttpError(409, 'This is the only parent device. To leave, delete the family instead.');
-        }
+        const others = store.familyDevices(me.family_id).filter((d) => d.approved && d.id !== target.id);
+        if (target.approved === 1 && !others.length) throw new HttpError(409, 'This is the last device in your family. To leave, delete the family instead.');
         store.removeDevice(target.id);
         if (target.id === me.id) clearDeviceCookie(ctx.req, ctx.res, cfg);
         hub.disconnectDevice(target.id);
@@ -190,10 +220,14 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
     },
 
     'POST /api/family/delete': {
-      auth: 'parent',
+      auth: 'member',
       handler(ctx) {
         parse(S.Empty, ctx.body);
         const me = ctx.device!;
+        // A baby screen may only close a family it is alone in (when it joins another family).
+        if (me.role !== 'parent' && store.familyDevices(me.family_id).some((d) => d.id !== me.id)) {
+          throw new HttpError(403, 'Only a parent can do that.');
+        }
         hub.disconnectFamily(me.family_id);
         store.deleteFamily(me.family_id);
         clearDeviceCookie(ctx.req, ctx.res, cfg);
@@ -232,18 +266,24 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
       device = token ? store.deviceByToken(hashToken(token)) : undefined;
       if (!device) throw new HttpError(401, 'This device is not set up.');
       if (route.auth === 'parent' && (device.role !== 'parent' || device.approved !== 1)) throw new HttpError(403, 'Only a parent can do that.');
+      if (route.auth === 'member' && device.approved !== 1) throw new HttpError(403, 'This device is waiting for approval.');
     }
     const result = await route.handler({ req, res, ip, body, device });
     json(res, 200, result);
   }
 
-  async function serveStatic(res: ServerResponse, pathname: string, method: string): Promise<void> {
+  async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string, method: string): Promise<void> {
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
     const rel = APP_PATHS.has(pathname) ? '/index.html' : pathname;
     const file = path.join(cfg.publicDir, path.normalize(rel));
     if (!file.startsWith(cfg.publicDir + path.sep)) throw new HttpError(404, 'Not found.');
     let data: Buffer;
     try { data = await fs.readFile(file); } catch { throw new HttpError(404, 'Not found.'); }
+    if (rel === '/index.html') {
+      const nonce = crypto.randomBytes(16).toString('base64');
+      securityHeaders(req, res, cfg, nonce);
+      data = Buffer.from(data.toString('utf8').replaceAll('__STYLE_NONCE__', nonce));
+    }
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream',
       'Cache-Control': pathname.startsWith('/fonts/') ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -258,7 +298,7 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
       pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
       if (pathname === '/healthz') return json(res, 200, { ok: true });
       if (pathname.startsWith('/api/')) await api(req, res, pathname);
-      else await serveStatic(res, pathname, req.method ?? 'GET');
+      else await serveStatic(req, res, pathname, req.method ?? 'GET');
     } catch (e) {
       const err = e instanceof HttpError ? e : new HttpError(500, 'Something went wrong on our side. Please try again.');
       if (!(e instanceof HttpError)) console.error('Unhandled error on', req.method, pathname, (e as Error).message);

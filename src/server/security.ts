@@ -65,14 +65,18 @@ export function clientIp(req: IncomingMessage, cfg: Config): string {
   return req.socket.remoteAddress ?? 'unknown';
 }
 
-export function securityHeaders(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
+/**
+ * Sets the security headers. `styleNonce` is given only for the app page: the UI library adds a
+ * small <style> element for dialogs, and only an element carrying this per-response nonce may.
+ */
+export function securityHeaders(req: IncomingMessage, res: ServerResponse, cfg: Config, styleNonce?: string): void {
   const https = isHttps(req, cfg);
   const host = requestHost(req, cfg) ?? '';
   const ws = `${https ? 'wss' : 'ws'}://${host}`;
   res.setHeader('Content-Security-Policy', [
     "default-src 'none'",
     "script-src 'self'",
-    "style-src 'self'",
+    styleNonce ? `style-src 'self' 'nonce-${styleNonce}'` : "style-src 'self'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "font-src 'self'",

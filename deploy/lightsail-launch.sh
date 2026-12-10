@@ -1,5 +1,7 @@
 #!/bin/bash
-# Lightsail launch script (runs once, as root, on first boot of an Ubuntu 24.04 instance).
+# First-boot set-up of an Ubuntu 24.04 server, run once as root with bash.
+# Terraform (infra/stack/user-data.sh.tftpl) embeds it. Lightsail runs a launch script
+# with /bin/sh, so paste it there only inside a wrapper that runs it with bash.
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
