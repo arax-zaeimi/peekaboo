@@ -54,7 +54,9 @@ npm run typecheck
 
 The repository includes a complete stack: the app, [Caddy](https://caddyserver.com) for automatic HTTPS, and [coturn](https://github.com/coturn/coturn) to relay encrypted media when devices are on different networks (for example, the parent at the office on mobile data).
 
-On a small Linux VM with Docker (1 vCPU / 1 GB is plenty for many families):
+**On AWS Lightsail, with Terraform** (what this repository deploys to): `node scripts/infra.mjs up` creates the server, static IP, firewall, deploy role and GitHub deploy settings, and `node scripts/infra.mjs down` removes them. Every merge to main then deploys automatically. See [infra/README.md](infra/README.md).
+
+**By hand**, on a small Linux VM with Docker (1 vCPU / 1 GB is plenty for many families):
 
 1. Point a DNS record (for example `peekaboo.example.com`) at the server.
 2. Open the firewall: TCP 80 and 443, UDP 443, TCP and UDP 3478, and UDP 49160–49200.
@@ -88,7 +90,8 @@ src/client/     the web app (React and shadcn/ui): setup, parent home, watch scr
   components/   shared UI; ui/ holds the shadcn/ui components
   lib/          identity & trust, WebRTC calls, signaling, storage
   baby/         scene engine, scenes, picture collections and sounds
-deploy/         Caddy and coturn configuration
+deploy/         Caddy and coturn configuration, server launch and deploy scripts
+infra/          Terraform: the whole AWS and GitHub set-up (see infra/README.md)
 test/           Vitest suites
 ```
 

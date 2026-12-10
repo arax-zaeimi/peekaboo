@@ -76,11 +76,16 @@ export class ParentCall {
     const session = (this.session = randomId(12));
     this.remoteReady = false;
     this.iceQueue = [];
-    const pc = (this.pc = new RTCPeerConnection(await this.ice()));
+    const ice = await this.ice();
+    if (this.closed || this.session !== session) return; // hung up, or a newer start() took over
+    const pc = (this.pc = new RTCPeerConnection(ice));
+    // Every await below may return after a hang-up or a newer start(): stop if this call is no longer current.
+    const stale = () => this.closed || this.pc !== pc || pc.signalingState === 'closed';
     this.vSender = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
     this.aSender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
     await this.vSender.replaceTrack(this.cam?.getVideoTracks()[0] ?? null);
     await this.aSender.replaceTrack(this.mic?.getAudioTracks()[0] ?? null);
+    if (stale()) return;
 
     const dc = (this.dc = pc.createDataChannel('control', { ordered: true }));
     dc.onmessage = (e) => {
@@ -110,8 +115,11 @@ export class ParentCall {
 
     if (this.state !== 'reconnecting') this.setState('connecting');
     const offer = await pc.createOffer();
+    if (stale()) return;
     await pc.setLocalDescription(offer);
-    this.sig.send(this.baby.id, await signedSdp(this.me, this.baby.id, session, pc.localDescription!.toJSON()));
+    const signed = await signedSdp(this.me, this.baby.id, session, pc.localDescription!.toJSON());
+    if (stale()) return;
+    this.sig.send(this.baby.id, signed);
     this.answerTimer = window.setTimeout(() => {
       if (!this.remoteReady && this.session === session) { this.setState('offline'); this.retry(5000); }
     }, 12_000);
