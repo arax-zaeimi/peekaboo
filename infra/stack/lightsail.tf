@@ -41,14 +41,15 @@ resource "aws_lightsail_instance" "app" {
   key_pair_name     = aws_lightsail_key_pair.deploy.name
 
   # Runs once, on first boot.
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", {
+  # Carriage returns are removed in case of a Windows checkout: bash would choke on them.
+  user_data = replace(templatefile("${path.module}/user-data.sh.tftpl", {
     domain        = local.domain
     public_ip     = aws_lightsail_static_ip.app.ip_address
     turn_secret   = random_password.turn.result
     host_key      = trimspace(tls_private_key.host.private_key_openssh)
     host_key_pub  = trimspace(tls_private_key.host.public_key_openssh)
     launch_script = file("${path.module}/../../deploy/lightsail-launch.sh")
-  })
+  }), "\r", "")
 
   lifecycle {
     # The launch script only runs on first boot: changing it later must not rebuild the server.
