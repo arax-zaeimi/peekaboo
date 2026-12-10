@@ -11,7 +11,7 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 1. **Baby screen first.** On the tablet that will face the baby, open the site, tap **This is the baby's screen**, give it a name and the baby's age, and tap **Start**. That's the whole sign-up: no email, no password. Pictures start straight away.
 2. **Connect a phone.** Press and hold the round QR button in the top corner of the baby screen for about two seconds (a baby's quick taps do nothing). The grown-up panel opens with a QR code. Point the phone's camera at it and tap the link: the phone joins and goes live. No **Allow** step is needed, because the code was on the baby screen itself. The code changes every few minutes; the panel closes by itself after 3 minutes and the pictures continue.
-3. **Watch.** The phone opens the live view: video and sound, crying alerts, **Hold to talk**, **Show me** (the parent appears full screen on the baby screen), **Photo**, and the baby screen's controls (play, rest, sleep, age, screen time).
+3. **Watch.** The phone opens the live view: video and sound, crying alerts, **Hold to talk**, **Show me** (the parent appears full screen on the baby screen), **Photo**, and the baby screen's controls (play, rest, sleep, age, screen time). A small box in the corner of the video shows what the baby screen is showing right now; drag it to any corner, or close it with ×.
 
 **More parents.** Either scan the baby screen's code again from the other phone, or tap **Invite a parent** on a parent's home screen and send the link (it works for 24 hours, once). The new parent opens it, names their phone, and an existing parent taps **Allow**. Every parent can watch at the same time; each sees who else is watching.
 

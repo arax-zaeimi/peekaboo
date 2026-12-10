@@ -38,6 +38,8 @@ export function prepareFromTap(): void {
 export class BabyEngine {
   readonly sounds: Sounds;
   stream: MediaStream | null = null;
+  /** The canvas as video, so parents can see what the baby sees. Never includes the camera. */
+  private screen: MediaStream | null = null;
   private host: BabyHost | null = null;
   private ctx: CanvasRenderingContext2D;
   private scene: Scene | null = null;
@@ -82,6 +84,7 @@ export class BabyEngine {
     });
     this.el.selfVideo.srcObject = this.stream;
     void this.el.selfVideo.play().catch(() => {});
+    try { this.screen = this.el.canvas.captureStream?.(10) ?? null; } catch { this.screen = null; }
     this.running = true;
     void this.lock();
     document.addEventListener('visibilitychange', this.onVis);
@@ -165,7 +168,7 @@ export class BabyEngine {
         void a.play().catch(() => {});
         if (this.st.showing === session) this.showParent(session);
       },
-    });
+    }, () => this.screen?.getVideoTracks()[0] ?? null);
   }
 
   private showParent(session: string | null): void {
@@ -398,6 +401,8 @@ export class BabyEngine {
     void this.sounds.ctx?.close();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    this.screen?.getTracks().forEach((t) => t.stop());
+    this.screen = null;
     void this.wakeLock?.release().catch(() => {});
     document.removeEventListener('visibilitychange', this.onVis);
     this.el.canvas.removeEventListener('pointerdown', this.onDown);

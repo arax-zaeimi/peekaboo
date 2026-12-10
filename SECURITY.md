@@ -40,6 +40,7 @@ Codes on screen expire after 10 minutes, and the baby screen cancels each one so
 - Video, audio and the control channel are WebRTC, encrypted with DTLS-SRTP between the two devices. TURN relays only forward ciphertext.
 - The DTLS certificate fingerprints are inside the SDP offer and answer, and **every offer and answer is signed** with the sending device's key. The receiver verifies the signature against the pinned key, the intended recipient, and a timestamp (±10 minutes), and rejects replays. A man in the middle, including the signaling server, therefore cannot insert itself into a call.
 - A baby screen answers calls only from verified parent keys. Parent commands (mode, age, sounds, **Show me**, **Photo**) and baby status (sound and movement levels, battery) travel only inside the encrypted data channel. The server never sees them.
+- The picture on the baby screen (the scenes only, never the camera) goes to watching parents as a second, low-rate video in the same encrypted call, so they can see what the baby sees.
 - **Photos** are taken on the baby screen, re-encoded (which drops camera metadata such as location), and sent in pieces over the same encrypted data channel. They are stored only where the parent saves them; nothing is uploaded.
 - Closing the parent's tab hangs up the call at once, so the baby screen's camera is not left streaming to a closed page.
 - The baby screen shows a small green dot whenever a parent is watching.
