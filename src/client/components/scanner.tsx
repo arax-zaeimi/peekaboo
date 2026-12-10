@@ -1,6 +1,7 @@
 import { CameraIcon, SwitchCameraIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { t as msg, useT } from '@/i18n';
 import { codeFromQr, startQrScanner, type Facing, type QrScanner } from '@/lib/scan';
 import { cn } from '@/lib/utils';
 
@@ -11,8 +12,9 @@ import { cn } from '@/lib/utils';
 export function Scanner({ onCode, facing = 'environment', ignore, className }: {
   onCode: (code: string) => void; facing?: Facing; ignore?: Set<string>; className?: string;
 }) {
+  const t = useT();
   const video = useRef<HTMLVideoElement>(null);
-  const [note, setNote] = useState('Starting the camera…');
+  const [note, setNote] = useState(t.scanner.starting);
   const [failed, setFailed] = useState(false);
   const [canFlip, setCanFlip] = useState(false);
   const scanner = useRef<QrScanner | null>(null);
@@ -23,26 +25,26 @@ export function Scanner({ onCode, facing = 'environment', ignore, className }: {
 
   useEffect(() => {
     let dead = false;
-    if (!navigator.mediaDevices?.getUserMedia) { setFailed(true); setNote('This browser can’t use the camera here.'); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { setFailed(true); setNote(msg().scanner.noCamera); return; }
     startQrScanner(video.current!, facing, (text) => {
       const r = codeFromQr(text);
       if (!('code' in r)) {
-        setNote(r.error === 'other-site' ? 'That code is for a different website.' : 'That isn’t a Peekaboo code.');
+        setNote(r.error === 'other-site' ? msg().scanner.otherSite : msg().scanner.notOurs);
         return false;
       }
       if (ignored.current?.has(r.code)) return false;
-      setNote('Code found.');
+      setNote(msg().scanner.found);
       cb.current(r.code);
       return false; // keep the camera open; the parent screen moves on
     }).then((s) => {
       if (dead) { s.stop(); return; }
       scanner.current = s;
       setCanFlip(s.canFlip);
-      setNote('Point the camera at the code.');
+      setNote(msg().scanner.point);
     }).catch(() => {
       if (dead) return;
       setFailed(true);
-      setNote('The camera isn’t available. Allow it in the browser, or type the code instead.');
+      setNote(msg().scanner.unavailable);
     });
     return () => { dead = true; scanner.current?.stop(); scanner.current = null; };
   }, [facing]);
@@ -54,8 +56,8 @@ export function Scanner({ onCode, facing = 'environment', ignore, className }: {
       {failed && <CameraIcon aria-hidden className="absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-2/3 text-white/40" />}
       <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pt-8 pb-3 text-center text-sm font-bold text-white">{note}</p>
       {canFlip && (
-        <Button size="sm" variant="secondary" className="absolute top-3 right-3 opacity-90" onClick={() => void scanner.current?.flip().catch(() => {})}>
-          <SwitchCameraIcon /> Switch camera
+        <Button size="sm" variant="secondary" className="absolute end-3 top-3 opacity-90" onClick={() => void scanner.current?.flip().catch(() => {})}>
+          <SwitchCameraIcon /> {t.scanner.switchCamera}
         </Button>
       )}
     </div>

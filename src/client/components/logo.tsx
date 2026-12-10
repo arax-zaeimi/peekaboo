@@ -1,3 +1,4 @@
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
 /** Three peeking dots: the Peekaboo mark. */
@@ -15,9 +16,10 @@ export function Logo({ className }: { className?: string }) {
 }
 
 export function Brand({ className }: { className?: string }) {
+  const t = useT();
   return (
     <span className={cn('inline-flex items-center gap-2 text-lg font-extrabold tracking-tight', className)}>
-      <Logo className="size-8" /> Peekaboo
+      <Logo className="size-8" /> {t.brand}
     </span>
   );
 }

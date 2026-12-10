@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MeResponse } from '../shared/protocol';
+import { LanguagePicker } from './components/language';
+import { needsLanguage, useT } from './i18n';
 import { api, ApiError } from './lib/api';
 import { forgetDevice, loadIdentity } from './lib/identity';
 import { Session } from './lib/session';
@@ -10,6 +12,7 @@ import { ParentApp } from './views/parent';
 import { Welcome } from './views/welcome';
 
 type Boot =
+  | { k: 'language' }
   | { k: 'loading' }
   | { k: 'connect'; code?: string; me: MeResponse | null; session?: Session }
   | { k: 'welcome' }
@@ -61,12 +64,15 @@ async function start(): Promise<Boot> {
 }
 
 export function App() {
-  const [state, setState] = useState<Boot>({ k: 'loading' });
+  const t = useT();
+  // A new device asks for its language first (an invite link's code waits in the address until then).
+  const [state, setState] = useState<Boot>(() => (needsLanguage() ? { k: 'language' } : { k: 'loading' }));
   const boot = () => { setState({ k: 'loading' }); void start().then(setState); };
-  useEffect(boot, []);
+  useEffect(() => { if (state.k === 'loading') boot(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   switch (state.k) {
-    case 'loading': return <main className="boot"><div className="boot-spinner" aria-hidden /><p className="sr-only">Loading Peekaboo</p></main>;
+    case 'language': return <LanguagePicker onDone={boot} />;
+    case 'loading': return <main className="boot"><div className="boot-spinner" aria-hidden /><p className="sr-only">{t.common.loading}</p></main>;
     case 'welcome': return <Welcome onDone={boot} />;
     case 'connect': return <Connect code={state.code} me={state.me} session={state.session} />;
     case 'removed': return <Removed />;

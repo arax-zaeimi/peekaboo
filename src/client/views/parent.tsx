@@ -3,6 +3,7 @@ import {
   SmartphoneIcon, TabletIcon, Trash2Icon, UserPlusIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LanguageSwitch } from '@/components/language';
 import { Page } from '@/components/page';
 import { QrCode } from '@/components/qr-code';
 import { toast } from '@/components/toaster';
@@ -15,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText, timeAgo } from '@/lib/device';
 import { useHash, useNow, useSession } from '@/lib/hooks';
@@ -31,6 +33,7 @@ export function ParentApp({ session }: { session: Session }) {
   const s = useSession(session);
   const hash = useHash();
   const approvals = useApprovals(s);
+  const t = useT();
 
   // Opening the app goes straight back to the live view: the baby screen watched last,
   // or the only one there is.
@@ -47,7 +50,7 @@ export function ParentApp({ session }: { session: Session }) {
   if (hash.startsWith('watch/')) return <Watch key={hash} session={s} babyId={hash.slice(6)} approvals={<Approvals list={approvals} s={s} />} />;
   if (hash === 'invite') return <InviteParent s={s} approvals={approvals} />;
   if (hash === 'add-baby') return <AddBaby />;
-  if (hash === 'scan') return <Page back="#add-baby" title="Scan the baby screen"><Connect me={s.me} session={s} /></Page>;
+  if (hash === 'scan') return <Page back="#add-baby" title={t.addBaby.scanTitle}><Connect me={s.me} session={s} /></Page>;
   if (hash === 'settings') return <Settings s={s} />;
   return <Home s={s} approvals={approvals} />;
 }
@@ -64,7 +67,7 @@ function useApprovals(s: Session): ClaimReview[] {
     const run = async () => {
       const all = await reviewClaims().catch(() => []);
       for (const r of all.filter((x) => x.verified && x.auto)) {
-        await approveClaim(s.identity, s.familyId, r.claim).then(() => toast.success(`${r.claim.device.name} is connected.`)).catch(() => {});
+        await approveClaim(s.identity, s.familyId, r.claim).then(() => toast.success(msg().approvals.connected(r.claim.device.name))).catch(() => {});
       }
       if (!dead) setList(all.filter((x) => !(x.verified && x.auto)));
     };
@@ -72,7 +75,7 @@ function useApprovals(s: Session): ClaimReview[] {
     const off = s.sig.on((m) => {
       if (m.t === 'invite-claimed' || m.t === 'devices-changed') void run();
       if (m.t === 'invite-claimed' && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification('Peekaboo', { body: 'Someone used your invite. Open Peekaboo to allow them.', tag: 'peekaboo-invite' });
+        new Notification(msg().brand, { body: msg().approvals.notification, tag: 'peekaboo-invite' });
       }
     });
     return () => { dead = true; off(); };
@@ -90,28 +93,28 @@ function Approvals({ list, s }: { list: ClaimReview[]; s: Session }) {
 }
 
 function ApprovalCard({ r, s }: { r: ClaimReview; s: Session }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const d = r.claim.device;
-  const kind = d.role === 'baby' ? 'a baby screen' : 'a parent';
   const allow = async () => {
     setBusy(true);
-    try { await approveClaim(s.identity, s.familyId, r.claim); toast.success(`${d.name} is connected.`); await s.refresh(); }
+    try { await approveClaim(s.identity, s.familyId, r.claim); toast.success(msg().approvals.connected(d.name)); await s.refresh(); }
     catch (e) { toast.error(errorText(e)); setBusy(false); }
   };
   const deny = async () => {
     setBusy(true);
-    try { await denyClaim(r.claim); toast('Removed.'); await s.refresh(); }
+    try { await denyClaim(r.claim); toast(msg().approvals.removed); await s.refresh(); }
     catch (e) { toast.error(errorText(e)); setBusy(false); }
   };
   return (
     <Alert variant={r.verified ? 'info' : 'warning'}>
       <UserPlusIcon />
-      <AlertTitle>{r.verified ? `${d.name} wants to join as ${kind}` : `${d.name} joined, but couldn’t be checked`}</AlertTitle>
+      <AlertTitle>{r.verified ? t.approvals.wantsJoin(d.name, d.role === 'baby') : t.approvals.unverified(d.name)}</AlertTitle>
       <AlertDescription>
-        <p>{r.verified ? 'They used your invite. Allow them to watch your baby?' : 'This device can’t confirm it used your invite. Remove it if you don’t recognise it.'}</p>
+        <p>{r.verified ? t.approvals.verifiedBody : t.approvals.unverifiedBody}</p>
         <div className="mt-2 flex gap-2">
-          {r.verified && <Button size="sm" disabled={busy} onClick={() => void allow()}><CheckIcon /> Allow</Button>}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void deny()}>Not mine</Button>
+          {r.verified && <Button size="sm" disabled={busy} onClick={() => void allow()}><CheckIcon /> {t.approvals.allow}</Button>}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void deny()}>{t.approvals.notMine}</Button>
         </div>
       </AlertDescription>
     </Alert>
@@ -120,16 +123,17 @@ function ApprovalCard({ r, s }: { r: ClaimReview; s: Session }) {
 
 // ---------- home ----------
 function Home({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
+  const t = useT();
   const babies = s.devices.filter((d) => d.role === 'baby');
   const parents = s.devices.filter((d) => d.role === 'parent');
   return (
-    <Page right={<Button variant="ghost" size="icon" asChild aria-label="Settings"><a href="#settings"><SettingsIcon /></a></Button>}>
+    <Page right={<Button variant="ghost" size="icon" asChild aria-label={t.home.settings}><a href="#settings"><SettingsIcon /></a></Button>}>
       <div className="grid gap-6">
-        {!s.sig.up && <p className="bg-warning/15 rounded-lg px-4 py-2 text-center text-sm font-bold">Reconnecting to Peekaboo…</p>}
+        {!s.sig.up && <p className="bg-warning/15 rounded-lg px-4 py-2 text-center text-sm font-bold">{t.home.reconnecting}</p>}
         <Approvals list={approvals} s={s} />
 
         <section className="grid gap-3">
-          <h2 className="text-xl font-extrabold">Baby screens</h2>
+          <h2 className="text-xl font-extrabold">{t.home.babyScreens}</h2>
           {babies.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {babies.map((d) => <BabyCard key={d.id} d={d} online={s.online.has(d.id)} />)}
@@ -138,9 +142,9 @@ function Home({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
             <Card>
               <CardContent className="grid justify-items-center gap-3 py-4 text-center">
                 <span className="bg-secondary grid size-14 place-items-center rounded-2xl"><TabletIcon className="size-7" /></span>
-                <h3 className="text-lg font-extrabold">Connect a baby screen</h3>
-                <p className="text-muted-foreground max-w-sm">Open Peekaboo on a spare tablet or phone, choose <strong>This is the baby’s screen</strong>, then scan its code.</p>
-                <Button asChild><a href="#scan"><ScanLineIcon /> Scan its code</a></Button>
+                <h3 className="text-lg font-extrabold">{t.home.connectTitle}</h3>
+                <p className="text-muted-foreground max-w-sm"><Rich text={t.home.connectBody} /></p>
+                <Button asChild><a href="#scan"><ScanLineIcon /> {t.home.scanIt}</a></Button>
               </CardContent>
             </Card>
           )}
@@ -148,10 +152,10 @@ function Home({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
 
         <section className="grid gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-extrabold">Family</h2>
+            <h2 className="text-xl font-extrabold">{t.home.family}</h2>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" asChild><a href="#add-baby"><PlusIcon /> Baby screen</a></Button>
-              <Button size="sm" asChild><a href="#invite"><UserPlusIcon /> Invite a parent</a></Button>
+              <Button size="sm" variant="outline" asChild><a href="#add-baby"><PlusIcon /> {t.home.addBaby}</a></Button>
+              <Button size="sm" asChild><a href="#invite"><UserPlusIcon /> {t.home.invite}</a></Button>
             </div>
           </div>
           <Card className="py-2">
@@ -162,18 +166,18 @@ function Home({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
                 return (
                   <div key={d.id} className="flex items-center gap-3 px-5 py-3">
                     <SmartphoneIcon className="text-muted-foreground size-5" />
-                    <span className="flex-1 font-bold">{d.name}{me && <span className="text-muted-foreground font-medium"> · this device</span>}</span>
-                    <span className={cn('size-2.5 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} title={on ? 'Online' : `Last seen ${timeAgo(d.lastSeen)}`} />
+                    <span className="flex-1 font-bold">{d.name}{me && <span className="text-muted-foreground font-medium"> · {t.common.thisDevice}</span>}</span>
+                    <span className={cn('size-2.5 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} title={on ? t.home.online : t.home.lastSeen(timeAgo(d.lastSeen))} />
                   </div>
                 );
               })}
             </CardContent>
           </Card>
-          <p className="text-muted-foreground text-sm">Every parent can watch and control the baby screens, at the same time.</p>
+          <p className="text-muted-foreground text-sm">{t.home.together}</p>
         </section>
 
         <p className="text-muted-foreground flex items-start justify-center gap-2 text-center text-sm">
-          <LockIcon className="mt-0.5 size-4 shrink-0" /> Encrypted end to end. Only devices your family approved can see the camera.
+          <LockIcon className="mt-0.5 size-4 shrink-0" /> {t.home.privacy}
         </p>
       </div>
     </Page>
@@ -181,17 +185,18 @@ function Home({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
 }
 
 function BabyCard({ d, online }: { d: FamilyDevice; online: boolean }) {
+  const t = useT();
   const live = online && d.trusted;
   return (
     <Card className="gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><TabletIcon className="size-5" /> {d.name}</CardTitle>
-        <CardDescription>{!d.trusted ? 'Waiting for approval' : online ? 'On now' : `Off · last seen ${timeAgo(d.lastSeen)}`}</CardDescription>
-        <CardAction>{live ? <Badge variant="success"><span className="live-dot bg-success size-1.5 rounded-full" /> On</Badge> : <Badge variant="secondary">Off</Badge>}</CardAction>
+        <CardDescription>{!d.trusted ? t.home.waitingApproval : online ? t.home.onNow : t.home.offSince(timeAgo(d.lastSeen))}</CardDescription>
+        <CardAction>{live ? <Badge variant="success"><span className="live-dot bg-success size-1.5 rounded-full" /> {t.home.on}</Badge> : <Badge variant="secondary">{t.home.off}</Badge>}</CardAction>
       </CardHeader>
       <CardContent>
         <Button className="w-full" size="lg" asChild={live} disabled={!live}>
-          {live ? <a href={`#watch/${d.id}`}><EyeIcon /> Watch</a> : <span>Turn it on to watch</span>}
+          {live ? <a href={`#watch/${d.id}`}><EyeIcon /> {t.home.watch}</a> : <span>{t.home.turnOn}</span>}
         </Button>
       </CardContent>
     </Card>
@@ -202,6 +207,7 @@ function BabyCard({ d, online }: { d: FamilyDevice; online: boolean }) {
 interface LinkInvite { code: string; lookupId: string; expiresAt: number }
 
 function InviteParent({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
+  const t = useT();
   const [inv, setInv] = useState<LinkInvite | null>(null);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
@@ -226,24 +232,24 @@ function InviteParent({ s, approvals }: { s: Session; approvals: ClaimReview[] }
   const url = inv ? `${location.origin}/join#${inv.code}` : '';
   const share = async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Peekaboo', text: 'Join me on Peekaboo to watch our baby. This link works once.', url }); return; }
+      try { await navigator.share({ title: t.brand, text: t.invite.shareText, url }); return; }
       catch (e) { if ((e as Error).name === 'AbortError') return; }
     }
     await copy();
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { toast.error('Couldn’t copy. Press and hold the link to copy it.'); }
+    catch { toast.error(msg().invite.copyFailed); }
   };
   const hoursLeft = inv ? Math.max(0, Math.round((inv.expiresAt - now) / 3600_000)) : 0;
 
   return (
-    <Page back="#" title="Invite a parent">
+    <Page back="#" title={t.invite.title}>
       <div className="grid gap-5">
         <Approvals list={approvals} s={s} />
         <div>
-          <h1 className="text-2xl font-extrabold">Invite another parent</h1>
-          <p className="text-muted-foreground mt-1">Send them this link, or let them scan the code. When they open it, you’ll be asked here to allow them.</p>
+          <h1 className="text-2xl font-extrabold">{t.invite.heading}</h1>
+          <p className="text-muted-foreground mt-1">{t.invite.intro}</p>
         </div>
         {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
         {inv && (
@@ -251,13 +257,13 @@ function InviteParent({ s, approvals }: { s: Session; approvals: ClaimReview[] }
             <CardContent className="grid gap-5 sm:grid-cols-[220px_1fr] sm:items-center">
               <QrCode text={url} size={220} className="mx-auto w-[220px]" />
               <div className="grid gap-3">
-                <Button size="lg" onClick={() => void share()}><Share2Icon /> Send the link</Button>
+                <Button size="lg" onClick={() => void share()}><Share2Icon /> {t.invite.send}</Button>
                 <div className="flex gap-2">
-                  <Input readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
-                  <Button variant="outline" size="icon" onClick={() => void copy()} aria-label="Copy link">{copied ? <CheckIcon /> : <CopyIcon />}</Button>
+                  <Input readOnly value={url} dir="ltr" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label={t.invite.linkAria} />
+                  <Button variant="outline" size="icon" onClick={() => void copy()} aria-label={t.invite.copy}>{copied ? <CheckIcon /> : <CopyIcon />}</Button>
                 </div>
-                <p className="text-muted-foreground text-sm">Works once, for about {hoursLeft} hours. Only send it to someone you trust: they still need your OK.</p>
-                <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => void make(true)}>Make a new link</Button>
+                <p className="text-muted-foreground text-sm">{t.invite.works(hoursLeft)}</p>
+                <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => void make(true)}>{t.invite.newLink}</Button>
               </div>
             </CardContent>
           </Card>
@@ -269,28 +275,24 @@ function InviteParent({ s, approvals }: { s: Session; approvals: ClaimReview[] }
 
 // ---------- add another baby screen ----------
 function AddBaby() {
+  const t = useT();
   return (
-    <Page back="#" title="Add a baby screen">
+    <Page back="#" title={t.addBaby.title}>
       <div className="grid gap-5">
-        <h1 className="text-2xl font-extrabold">Add a baby screen</h1>
+        <h1 className="text-2xl font-extrabold">{t.addBaby.title}</h1>
         <Card>
           <CardContent>
             <ol className="grid gap-4">
-              {[
-                <>On the tablet or phone, open <strong>{location.host}</strong>.</>,
-                <>Tap <strong>This is the baby’s screen</strong>, then <strong>Start</strong>.</>,
-                <>Its code appears on screen. (Later, press and hold the round button in its top corner to see it again.)</>,
-                <>Scan that code with this phone.</>,
-              ].map((t, i) => (
+              {t.addBaby.steps(location.host).map((step, i) => (
                 <li key={i} className="flex gap-3">
                   <span className="bg-primary text-primary-foreground grid size-7 shrink-0 place-items-center rounded-full text-sm font-extrabold">{i + 1}</span>
-                  <span className="pt-0.5">{t}</span>
+                  <span className="pt-0.5"><Rich text={step} /></span>
                 </li>
               ))}
             </ol>
           </CardContent>
         </Card>
-        <Button size="xl" asChild><a href="#scan"><QrCodeIcon /> Scan its code</a></Button>
+        <Button size="xl" asChild><a href="#scan"><QrCodeIcon /> {t.addBaby.scan}</a></Button>
       </div>
     </Page>
   );
@@ -298,6 +300,7 @@ function AddBaby() {
 
 // ---------- settings ----------
 function Settings({ s }: { s: Session }) {
+  const t = useT();
   const leave = async () => {
     try { await api.remove(s.identity.id); await forgetDevice(); location.href = '/'; } catch (e) { toast.error(errorText(e)); }
   };
@@ -305,35 +308,37 @@ function Settings({ s }: { s: Session }) {
     try { await api.deleteFamily(); await forgetDevice(); location.href = '/'; } catch (e) { toast.error(errorText(e)); }
   };
   return (
-    <Page back="#" title="Settings">
+    <Page back="#" title={t.settings.title}>
       <div className="grid gap-6">
+        <Card>
+          <CardHeader><CardTitle>{t.language.label}</CardTitle></CardHeader>
+          <CardContent><LanguageSwitch /></CardContent>
+        </Card>
+
         <Card className="py-2">
-          <CardHeader className="pt-3"><CardTitle>Family devices</CardTitle></CardHeader>
+          <CardHeader className="pt-3"><CardTitle>{t.settings.devices}</CardTitle></CardHeader>
           <CardContent className="divide-y px-0">
             {s.devices.map((d) => <DeviceRow key={d.id} s={s} d={d} />)}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Privacy and security</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t.settings.privacyTitle}</CardTitle></CardHeader>
           <CardContent>
-            <ul className="text-muted-foreground grid list-disc gap-2 pl-5">
-              <li>Video, sound, photos and controls travel directly between your devices, encrypted end to end.</li>
-              <li>Each device has its own key that never leaves it. A new device needs a family device to approve it.</li>
-              <li>Our server only passes connection messages between your devices. It stores device names and public keys, nothing else.</li>
-              <li>Nothing is recorded. Photos you take stay on your phone.</li>
+            <ul className="text-muted-foreground grid list-disc gap-2 ps-5">
+              {t.settings.privacy.map((p) => <li key={p}>{p}</li>)}
             </ul>
           </CardContent>
         </Card>
 
         <Card className="border-destructive/40">
-          <CardHeader><CardTitle>Leave</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t.settings.leave}</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Confirm title="Remove this device?" body="It will stop being able to watch. You can connect it again later by scanning the baby screen." action="Remove" onConfirm={leave}>
-              <Button variant="outline">Remove this device</Button>
+            <Confirm title={t.settings.removeMeTitle} body={t.settings.removeMeBody} action={t.common.remove} onConfirm={leave}>
+              <Button variant="outline">{t.settings.removeMeButton}</Button>
             </Confirm>
-            <Confirm title="Delete your family?" body="Every device is disconnected and everything our server holds for your family is deleted. This can’t be undone." action="Delete everything" onConfirm={nuke}>
-              <Button variant="destructive"><Trash2Icon /> Delete family and all data</Button>
+            <Confirm title={t.settings.deleteTitle} body={t.settings.deleteBody} action={t.settings.deleteAction} onConfirm={nuke}>
+              <Button variant="destructive"><Trash2Icon /> {t.settings.deleteButton}</Button>
             </Confirm>
           </CardContent>
         </Card>
@@ -343,6 +348,7 @@ function Settings({ s }: { s: Session }) {
 }
 
 function Confirm({ title, body, action, onConfirm, children }: { title: string; body: string; action: string; onConfirm: () => void | Promise<void>; children: React.ReactNode }) {
+  const t = useT();
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
@@ -352,7 +358,7 @@ function Confirm({ title, body, action, onConfirm, children }: { title: string; 
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => void onConfirm()}>{action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -361,6 +367,7 @@ function Confirm({ title, body, action, onConfirm, children }: { title: string; 
 }
 
 function DeviceRow({ s, d }: { s: Session; d: FamilyDevice }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(d.name);
   const isMe = d.id === s.identity.id;
@@ -370,30 +377,30 @@ function DeviceRow({ s, d }: { s: Session; d: FamilyDevice }) {
     try { await api.rename(d.id, name.trim()); await s.refresh(); setEditing(false); } catch (ex) { toast.error(errorText(ex)); }
   };
   const remove = async () => {
-    try { await api.remove(d.id); await s.refresh(); toast(`${d.name} removed.`); } catch (e) { toast.error(errorText(e)); }
+    try { await api.remove(d.id); await s.refresh(); toast(msg().settings.removed(d.name)); } catch (e) { toast.error(errorText(e)); }
   };
   return (
     <div className="flex flex-wrap items-center gap-3 px-5 py-3">
       {d.role === 'baby' ? <TabletIcon className="text-muted-foreground size-5" /> : <SmartphoneIcon className="text-muted-foreground size-5" />}
       {editing ? (
         <form onSubmit={save} className="flex flex-1 gap-2">
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="New name" autoFocus />
-          <Button type="submit">Save</Button>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={t.common.newName} autoFocus />
+          <Button type="submit">{t.common.save}</Button>
         </form>
       ) : (
         <div className="min-w-0 flex-1">
-          <div className="truncate font-bold">{d.name}{isMe && <span className="text-muted-foreground font-medium"> · this device</span>}</div>
+          <div className="truncate font-bold">{d.name}{isMe && <span className="text-muted-foreground font-medium"> · {t.common.thisDevice}</span>}</div>
           <div className="text-muted-foreground text-sm">
-            {d.role === 'baby' ? 'Baby screen' : 'Parent'} · {!d.trusted ? 'not verified' : online ? 'online' : `last seen ${timeAgo(d.lastSeen)}`}
+            {d.role === 'baby' ? t.settings.roleBaby : t.settings.roleParent} · {!d.trusted ? t.settings.notVerified : online ? t.settings.online : t.settings.lastSeen(timeAgo(d.lastSeen))}
           </div>
         </div>
       )}
       {!editing && (
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><PencilIcon /> Rename</Button>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><PencilIcon /> {t.common.rename}</Button>
           {!isMe && (
-            <Confirm title={`Remove ${d.name}?`} body="It is disconnected at once and can’t watch or be watched until it is connected again." action="Remove" onConfirm={remove}>
-              <Button variant="ghost" size="sm" className="text-destructive"><Trash2Icon /> Remove</Button>
+            <Confirm title={t.settings.removeTitle(d.name)} body={t.settings.removeBody} action={t.common.remove} onConfirm={remove}>
+              <Button variant="ghost" size="sm" className="text-destructive"><Trash2Icon /> {t.common.remove}</Button>
             </Confirm>
           )}
         </div>

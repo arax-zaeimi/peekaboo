@@ -4,6 +4,7 @@ import type { MeResponse } from '../../shared/protocol';
 import { Centered } from '@/components/page';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
+import { Rich, useT } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 
 function Notice({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
@@ -18,32 +19,36 @@ function Notice({ title, children, action }: { title: string; children: React.Re
 }
 
 export function Removed() {
+  const t = useT();
   return (
-    <Notice title="This device was removed" action={<Button size="lg" asChild><a href="/">Start again</a></Button>}>
-      A parent removed it from the family, so it can no longer watch or be watched.
+    <Notice title={t.notices.removedTitle} action={<Button size="lg" asChild><a href="/">{t.notices.startAgain}</a></Button>}>
+      {t.notices.removedBody}
     </Notice>
   );
 }
 
 export function Offline({ retry }: { retry: () => void }) {
+  const t = useT();
   return (
-    <Notice title="Can’t reach Peekaboo" action={<Button size="lg" onClick={retry}><WifiOffIcon /> Try again</Button>}>
-      Check that this device is connected to the internet.
+    <Notice title={t.notices.offlineTitle} action={<Button size="lg" onClick={retry}><WifiOffIcon /> {t.notices.tryAgain}</Button>}>
+      {t.notices.offlineBody}
     </Notice>
   );
 }
 
 export function KeyLost({ onReset }: { onReset: () => void }) {
+  const t = useT();
   return (
-    <Notice title="Let’s connect this device again" action={<Button size="lg" onClick={onReset}>Connect again</Button>}>
-      <p>The browser cleared this device’s security key, so it has to be connected again. It takes a moment: scan the baby screen’s code, or ask another parent for a link.</p>
-      <p className="mt-3 text-sm">Tip: add Peekaboo to your home screen so the browser keeps its key.</p>
+    <Notice title={t.notices.keyLostTitle} action={<Button size="lg" onClick={onReset}>{t.notices.connectAgain}</Button>}>
+      <p>{t.notices.keyLostBody}</p>
+      <p className="mt-3 text-sm">{t.notices.keyLostTip}</p>
     </Notice>
   );
 }
 
 /** After joining: wait until the baby screen or the inviting parent approves this device. */
 export function Waiting({ me, who }: { me?: MeResponse; who?: { name: string; role: 'parent' | 'baby' } }) {
+  const t = useT();
   useEffect(() => {
     let dead = false;
     const check = async () => {
@@ -63,15 +68,11 @@ export function Waiting({ me, who }: { me?: MeResponse; who?: { name: string; ro
   return (
     <Centered className="text-center">
       <Loader2Icon className="text-primary mx-auto size-12 animate-spin" aria-hidden />
-      <h1 className="text-3xl font-extrabold tracking-tight">Almost there</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{t.notices.waitingTitle}</h1>
       <p className="text-muted-foreground text-lg">
-        {who?.role === 'baby'
-          ? <>Connecting to <strong className="text-foreground">{name}</strong>. Keep its code on screen for a moment.</>
-          : name
-            ? <><strong className="text-foreground">{name}</strong> needs to tap <strong className="text-foreground">Allow</strong>. They’ll see the request when they open Peekaboo.</>
-            : <>The device that invited you needs to tap <strong className="text-foreground">Allow</strong>. This screen continues by itself.</>}
+        <Rich text={who?.role === 'baby' && name ? t.notices.waitingBaby(name) : name ? t.notices.waitingParent(name) : t.notices.waitingUnknown} />
       </p>
-      {me && <p className="text-muted-foreground text-sm">This device: {me.device.name}</p>}
+      {me && <p className="text-muted-foreground text-sm">{t.notices.thisDeviceIs(me.device.name)}</p>}
     </Centered>
   );
 }
