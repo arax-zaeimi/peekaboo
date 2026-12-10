@@ -5,6 +5,8 @@ A private baby monitor and a calm, age-right screen for babies, made for busy pa
 - **Baby screen**: any spare tablet or phone, facing the baby. It shows pictures and sounds picked for the baby's age and sends its camera and microphone to the parents.
 - **Parent devices**: phone or computer. Watch and listen live, get alerts when the baby cries, control the baby screen, talk to the baby, and tap **Show me** to appear full screen on the baby screen (a two-way video call).
 
+The app speaks English and Persian (فارسی). A new device asks which one on first open, and it can be changed any time in Settings (parents) or the grown-up panel (baby screen). The words spoken by the baby scenes stay in English.
+
 Video, sound and controls go directly between the family's own devices, encrypted end to end. The server only introduces devices to each other. See [SECURITY.md](SECURITY.md).
 
 ## How families use it
@@ -89,6 +91,7 @@ src/server/     HTTP API, WebSocket relay, SQLite storage, security headers, rat
 src/client/     the web app (React and shadcn/ui): setup, parent home, watch screen, baby screen
   components/   shared UI; ui/ holds the shadcn/ui components
   lib/          identity & trust, WebRTC calls, signaling, storage
+  i18n/         English and Persian text (fa.ts must have every key en.ts has), dates and digits
   baby/         scene engine, scenes, picture collections and sounds
 deploy/         Caddy and coturn configuration, server launch and deploy scripts
 infra/          Terraform: the whole AWS and GitHub set-up (see infra/README.md)

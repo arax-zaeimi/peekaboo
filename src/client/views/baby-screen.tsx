@@ -1,9 +1,10 @@
 import { CheckCircle2Icon, EyeIcon, Loader2Icon, MoonIcon, PlayIcon, QrCodeIcon, SmartphoneIcon, SquareIcon, SunMediumIcon, UnplugIcon, Volume2Icon, XIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCode } from '../../shared/crypto';
-import { ageLabel, stageFor, type Mode } from '../../shared/protocol';
+import { stageFor, type Mode } from '../../shared/protocol';
 import { moving } from '@/app';
 import { BabyEngine, prepareFromTap } from '@/baby/engine';
+import { LanguageSwitch } from '@/components/language';
 import { Brand } from '@/components/logo';
 import { QrCode } from '@/components/qr-code';
 import { toast } from '@/components/toaster';
@@ -18,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { clock, errorText } from '@/lib/device';
 import { useNow, useSession } from '@/lib/hooks';
@@ -53,7 +55,7 @@ function useAutoApprove(s: Session) {
       for (const r of await reviewClaims().catch(() => [])) {
         if (r.verified && r.auto) {
           await approveClaim(s.identity, s.familyId, r.claim)
-            .then(() => toast.success(`${r.claim.device.name} is connected.`))
+            .then(() => toast.success(msg().approvals.connected(r.claim.device.name)))
             .catch(() => {});
           void s.refresh();
         }
@@ -66,6 +68,7 @@ function useAutoApprove(s: Session) {
 
 // ---------- start page (stopped, or the camera was blocked) ----------
 function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: () => void }) {
+  const t = useT();
   const [months, setMonths] = useState(prefs.get('months', 2));
   const [limit, setLimit] = useState(String(prefs.get('limit', 20)));
   const parents = s.devices.filter((d) => d.role === 'parent' && d.trusted && s.online.has(d.id)).length;
@@ -82,30 +85,32 @@ function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: 
       <Brand />
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">{s.me.device.name}</h1>
-        <p className="text-muted-foreground mt-2">Place this device where your baby can see it, with the front camera facing them. Plug it in to charge.</p>
+        <p className="text-muted-foreground mt-2">{t.baby.placeIntro}</p>
       </div>
       <div className="grid gap-2">
-        <Label>Baby’s age: <span className="text-primary">{ageLabel(months)}</span></Label>
-        <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => { setMonths(v[0]!); prefs.set('months', v[0]!); }} aria-label="Baby’s age in months" />
-        <p className="text-muted-foreground text-sm">{stageFor(months).note}</p>
+        <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(months)}</span></Label>
+        <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => { setMonths(v[0]!); prefs.set('months', v[0]!); }} aria-label={t.babySetup.ageAria} />
+        <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="limit">Screen time</Label>
+        <Label htmlFor="limit">{t.babySetup.screenTime}</Label>
         <NativeSelect id="limit" value={limit} onChange={(e) => { setLimit(e.target.value); prefs.set('limit', Number(e.target.value)); }}>
-          {SCREEN_TIME.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          {SCREEN_TIME.map((v) => <option key={v} value={v}>{t.screenTime(v)}</option>)}
         </NativeSelect>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <Button size="xl" onClick={onStart}><PlayIcon /> Start</Button>
+      <Button size="xl" onClick={onStart}><PlayIcon /> {t.baby.start}</Button>
       <p className="text-muted-foreground text-center text-sm">
-        {s.sig.up ? (parents ? `Connected. ${parents} parent device${parents > 1 ? 's' : ''} online.` : 'Connected. No parent online right now.') : 'Connecting…'}
+        {s.sig.up ? t.baby.parentsOnline(parents) : t.common.connecting}
       </p>
       <DisconnectButton s={s} />
+      <LanguageSwitch className="self-center" />
     </main>
   );
 }
 
 function DisconnectButton({ s, className }: { s: Session; className?: string }) {
+  const t = useT();
   const remove = async () => {
     try {
       const alone = s.devices.every((d) => d.id === s.identity.id);
@@ -118,16 +123,16 @@ function DisconnectButton({ s, className }: { s: Session; className?: string }) 
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" className={cn('text-muted-foreground', className)}><UnplugIcon /> Disconnect this screen</Button>
+        <Button variant="ghost" className={cn('text-muted-foreground', className)}><UnplugIcon /> {t.baby.disconnect}</Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Disconnect this baby screen?</AlertDialogTitle>
-          <AlertDialogDescription>Parents will no longer be able to watch through this device. You can set it up again at any time.</AlertDialogDescription>
+          <AlertDialogTitle>{t.baby.disconnectTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{t.baby.disconnectBody}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => void remove()}>Disconnect</AlertDialogAction>
+          <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => void remove()}>{t.baby.disconnectAction}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -136,6 +141,7 @@ function DisconnectButton({ s, className }: { s: Session; className?: string }) 
 
 // ---------- running ----------
 function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }) {
+  const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const selfVideo = useRef<HTMLVideoElement>(null);
   const parentVideo = useRef<HTMLVideoElement>(null);
@@ -158,8 +164,8 @@ function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }
       if (dead) return;
       e.stop();
       onStop(window.isSecureContext
-        ? `The camera or microphone is blocked (${err.message}). Allow them in the browser settings, then tap Start again.`
-        : 'Cameras only work on a secure (https) page.');
+        ? msg().baby.cameraBlocked(err.message)
+        : msg().baby.httpsOnly);
     });
     return () => { dead = true; e.stop(); engine.current = null; };
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -179,13 +185,13 @@ function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }
       <video ref={parentVideo} playsInline autoPlay hidden className="absolute inset-0 size-full bg-black object-cover" />
       <video ref={selfVideo} playsInline autoPlay muted className="pointer-events-none absolute -left-[9999px] size-px opacity-0" />
       <div ref={voices} className="hidden" />
-      {watching.length > 0 && <span title="A parent is watching" className="bg-success absolute top-4 left-4 size-3 rounded-full shadow-[0_0_0_3px_rgba(0,0,0,0.35)]" />}
+      {watching.length > 0 && <span title={t.baby.watchingDot} className="bg-success absolute start-4 top-4 size-3 rounded-full shadow-[0_0_0_3px_rgba(0,0,0,0.35)]" />}
       {needsTap && !panel && (
         <button
           type="button" onClick={() => engine.current?.sounds.unlock()}
           className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-5 py-3 font-bold text-white backdrop-blur"
         >
-          <Volume2Icon className="size-5" /> Tap to turn on sound and the cry alerts
+          <Volume2Icon className="size-5" /> {t.baby.tapForSound}
         </button>
       )}
       <HoldButton onOpen={() => setPanel(true)} hint={parents.length === 0} />
@@ -196,6 +202,7 @@ function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }
 
 /** A small round button grown-ups press and hold. A quick tap (a baby's) does nothing. */
 function HoldButton({ onOpen, hint }: { onOpen: () => void; hint: boolean }) {
+  const t = useT();
   const [holding, setHolding] = useState(false);
   const timer = useRef(0);
   const ref = useRef<HTMLButtonElement>(null);
@@ -207,9 +214,9 @@ function HoldButton({ onOpen, hint }: { onOpen: () => void; hint: boolean }) {
   };
   const up = () => { clearTimeout(timer.current); setHolding(false); };
   return (
-    <div className="absolute top-3 right-3 flex flex-col items-end gap-1 pt-[env(safe-area-inset-top)]">
+    <div className="absolute end-3 top-3 flex flex-col items-end gap-1 pt-[env(safe-area-inset-top)]">
       <button
-        ref={ref} type="button" aria-label="Grown-ups: press and hold to connect a phone or change settings"
+        ref={ref} type="button" aria-label={t.baby.holdAria}
         className={cn('relative grid size-14 place-items-center rounded-full bg-white/15 text-white/80 backdrop-blur transition-colors', holding && 'holding bg-white/30')}
         onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
@@ -220,7 +227,7 @@ function HoldButton({ onOpen, hint }: { onOpen: () => void; hint: boolean }) {
           <circle cx="20" cy="20" r="18" fill="none" stroke="white" strokeWidth="3" className="hold-ring" strokeLinecap="round" />
         </svg>
       </button>
-      {hint && <span className="rounded-full bg-black/40 px-2 py-0.5 text-xs font-bold text-white/80">Hold to connect a phone</span>}
+      {hint && <span className="rounded-full bg-black/40 px-2 py-0.5 text-xs font-bold text-white/80">{t.baby.holdHint}</span>}
     </div>
   );
 }
@@ -229,6 +236,7 @@ function HoldButton({ onOpen, hint }: { onOpen: () => void; hint: boolean }) {
 interface ShownCode { code: string; lookupId: string; expiresAt: number }
 
 function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine: BabyEngine; watching: string[]; close: () => void; stop: () => void }) {
+  const t = useT();
   const [code, setCode] = useState<ShownCode | null>(null);
   const [err, setErr] = useState('');
   const [joining, setJoining] = useState<string | null>(null);
@@ -290,7 +298,7 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
       } catch (e) {
         moving.now = false;
         setJoining(null);
-        setErr(`Couldn’t join that family: ${errorText(e)}`);
+        setErr(msg().baby.joinFailed(errorText(e)));
       }
     })();
   }), [s, engine]);
@@ -304,35 +312,35 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
       <div className="bg-background text-foreground fixed inset-0 z-50 grid place-items-center p-6 text-center">
         <div className="grid justify-items-center gap-4">
           <Loader2Icon className="text-primary size-12 animate-spin" />
-          <h2 className="text-2xl font-extrabold">Joining {joining}’s family…</h2>
-          <p className="text-muted-foreground">This screen restarts by itself in a moment.</p>
+          <h2 className="text-2xl font-extrabold">{t.baby.joining(joining)}</h2>
+          <p className="text-muted-foreground">{t.baby.restarting}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-background text-foreground fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Grown-up settings">
+    <div className="bg-background text-foreground fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-label={t.baby.panelAria}>
       <div className="mx-auto grid max-w-5xl gap-5 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <header className="flex items-center gap-3">
           <Brand />
           <span className="text-muted-foreground flex-1 truncate font-bold">· {s.me.device.name}</span>
-          <Button size="lg" onClick={close}><XIcon /> Back to baby</Button>
+          <Button size="lg" onClick={close}><XIcon /> {t.baby.backToBaby}</Button>
         </header>
 
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Card>
             <CardHeader>
-              <CardTitle className="text-2xl">Watch from your phone</CardTitle>
-              <p className="text-muted-foreground">Open the camera on your phone and point it at this code. Then tap <strong className="text-foreground">Connect</strong> on your phone.</p>
+              <CardTitle className="text-2xl">{t.baby.watchFromPhone}</CardTitle>
+              <p className="text-muted-foreground"><Rich text={t.baby.scanIntro} /></p>
             </CardHeader>
             <CardContent className="grid justify-items-center gap-3">
               {code ? <QrCode text={pairUrl} size={300} className="w-full max-w-[300px]" /> : <div className="grid aspect-square w-full max-w-[300px] place-items-center"><Loader2Icon className="size-10 animate-spin" /></div>}
               {code && (
                 <p className="text-muted-foreground text-center text-sm">
-                  No camera? Open <strong className="text-foreground">{location.host}</strong>, tap I’m a parent, and type
-                  <span className="text-foreground mt-1 block font-mono text-xl font-bold tracking-widest">{formatCode(code.code)}</span>
-                  <span className="block">New code in {clock(secs)}</span>
+                  <Rich text={t.baby.noCamera(location.host)} />
+                  <span className="text-foreground mt-1 block font-mono text-xl font-bold tracking-widest" dir="ltr">{formatCode(code.code)}</span>
+                  <span className="block">{t.baby.newCodeIn(clock(secs))}</span>
                 </p>
               )}
               {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
@@ -341,48 +349,49 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
 
           <div className="grid content-start gap-5">
             <Card>
-              <CardHeader><CardTitle>Parents</CardTitle></CardHeader>
+              <CardHeader><CardTitle>{t.baby.parents}</CardTitle></CardHeader>
               <CardContent className="grid gap-2">
-                {parents.length === 0 && <p className="text-muted-foreground">No parent connected yet. Scan the code to be the first.</p>}
+                {parents.length === 0 && <p className="text-muted-foreground">{t.baby.noParent}</p>}
                 {parents.map((d) => (
                   <div key={d.id} className="flex items-center gap-3">
                     <SmartphoneIcon className="text-muted-foreground size-5" />
                     <span className="flex-1 font-bold">{d.name}</span>
                     {watching.includes(d.id)
-                      ? <span className="text-success flex items-center gap-1 text-sm font-bold"><EyeIcon className="size-4" /> Watching</span>
-                      : s.online.has(d.id) ? <span className="text-sm font-bold"><CheckCircle2Icon className="text-success inline size-4" /> Connected</span>
-                        : <span className="text-muted-foreground text-sm">Offline</span>}
+                      ? <span className="text-success flex items-center gap-1 text-sm font-bold"><EyeIcon className="size-4" /> {t.baby.watching}</span>
+                      : s.online.has(d.id) ? <span className="text-sm font-bold"><CheckCircle2Icon className="text-success inline size-4" /> {t.baby.connected}</span>
+                        : <span className="text-muted-foreground text-sm">{t.baby.offline}</span>}
                   </div>
                 ))}
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader><CardTitle>Baby screen</CardTitle></CardHeader>
+              <CardHeader><CardTitle>{t.baby.screen}</CardTitle></CardHeader>
               <CardContent className="grid gap-5">
-                <ToggleGroup type="single" value={st.mode} onValueChange={(v) => { if (v) { engine.setMode(v as Mode); bump((n) => n + 1); } }} aria-label="Screen mode">
-                  <ToggleGroupItem value="play"><PlayIcon /> Play</ToggleGroupItem>
-                  <ToggleGroupItem value="rest"><SunMediumIcon /> Rest</ToggleGroupItem>
-                  <ToggleGroupItem value="sleep"><MoonIcon /> Sleep</ToggleGroupItem>
+                <ToggleGroup type="single" value={st.mode} onValueChange={(v) => { if (v) { engine.setMode(v as Mode); bump((n) => n + 1); } }} aria-label={t.baby.modeAria}>
+                  <ToggleGroupItem value="play"><PlayIcon /> {t.modes.play}</ToggleGroupItem>
+                  <ToggleGroupItem value="rest"><SunMediumIcon /> {t.modes.rest}</ToggleGroupItem>
+                  <ToggleGroupItem value="sleep"><MoonIcon /> {t.modes.sleep}</ToggleGroupItem>
                 </ToggleGroup>
                 <div className="grid gap-2">
-                  <Label>Baby’s age: <span className="text-primary">{ageLabel(st.months)}</span></Label>
-                  <Slider min={0} max={36} step={1} value={[st.months]} onValueChange={(v) => { engine.setAge(v[0]!); bump((n) => n + 1); }} aria-label="Baby’s age in months" />
-                  <p className="text-muted-foreground text-sm">{stageFor(st.months).note}</p>
+                  <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(st.months)}</span></Label>
+                  <Slider min={0} max={36} step={1} value={[st.months]} onValueChange={(v) => { engine.setAge(v[0]!); bump((n) => n + 1); }} aria-label={t.babySetup.ageAria} />
+                  <p className="text-muted-foreground text-sm">{t.stages[stageFor(st.months).id]!.note}</p>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="plimit">Screen time</Label>
+                  <Label htmlFor="plimit">{t.babySetup.screenTime}</Label>
                   <NativeSelect id="plimit" value={String(st.limitMin)} onChange={(e) => { engine.setLimit(Number(e.target.value)); bump((n) => n + 1); }}>
-                    {SCREEN_TIME.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    {SCREEN_TIME.map((v) => <option key={v} value={v}>{t.screenTime(v)}</option>)}
                   </NativeSelect>
-                  {left != null && st.mode === 'play' && <p className="text-muted-foreground text-sm">{clock(left)} of screen time left.</p>}
+                  {left != null && st.mode === 'play' && <p className="text-muted-foreground text-sm">{t.baby.timeLeft(clock(left))}</p>}
                 </div>
               </CardContent>
             </Card>
 
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={stop}><SquareIcon /> Stop the baby screen</Button>
+              <Button variant="outline" onClick={stop}><SquareIcon /> {t.baby.stop}</Button>
               <DisconnectButton s={s} />
+              <LanguageSwitch className="ms-auto" />
             </div>
           </div>
         </div>

@@ -14,6 +14,9 @@ fs.mkdirSync(fontsOut, { recursive: true });
 for (const weight of [500, 700, 800]) {
   const file = `nunito-latin-${weight}-normal.woff2`;
   fs.copyFileSync(path.join(root, 'node_modules', '@fontsource', 'nunito', 'files', file), path.join(fontsOut, file));
+  // Persian text (Vazirmatn). Browsers download it only when the page shows Persian.
+  const fa = `vazirmatn-arabic-${weight}-normal.woff2`;
+  fs.copyFileSync(path.join(root, 'node_modules', '@fontsource', 'vazirmatn', 'files', fa), path.join(fontsOut, fa));
 }
 
 // ---- stylesheet ----

@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, ChevronRightIcon, LockIcon, PlayIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { ageLabel, stageFor } from '../../shared/protocol';
+import { stageFor } from '../../shared/protocol';
+import { LanguageSwitch } from '@/components/language';
 import { Logo } from '@/components/logo';
 import { Centered } from '@/components/page';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -11,19 +12,16 @@ import { NativeSelect } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { prepareFromTap } from '@/baby/engine';
 import { errorText, guessDeviceName } from '@/lib/device';
+import { useT } from '@/i18n';
 import { createFamily } from '@/lib/identity';
 import { prefs } from '@/lib/prefs';
 import { Connect } from './connect';
 
-export const SCREEN_TIME = [
-  ['10', '10 minutes, then a rest screen'],
-  ['20', '20 minutes, then a rest screen'],
-  ['30', '30 minutes, then a rest screen'],
-  ['60', '1 hour, then a rest screen'],
-  ['0', 'Monitor only: keep the screen dark'],
-] as const;
+/** Screen-time choices in minutes (0: monitor only); labels come from the messages. */
+export const SCREEN_TIME = [10, 20, 30, 60, 0] as const;
 
 export function Welcome({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const [step, setStep] = useState<'choose' | 'baby' | 'parent'>('choose');
   if (step === 'baby') return <BabySetup back={() => setStep('choose')} onDone={onDone} />;
   if (step === 'parent') return <Connect back={() => setStep('choose')} me={null} />;
@@ -31,23 +29,24 @@ export function Welcome({ onDone }: { onDone: () => void }) {
     <Centered>
       <div className="flex flex-col items-center gap-3 text-center">
         <Logo className="size-20" />
-        <h1 className="text-4xl font-extrabold tracking-tight">Peekaboo</h1>
-        <p className="text-muted-foreground text-lg">See your baby from anywhere, and give them a calm screen made for their age.</p>
+        <h1 className="text-4xl font-extrabold tracking-tight">{t.brand}</h1>
+        <p className="text-muted-foreground text-lg">{t.welcome.tagline}</p>
       </div>
       <div className="grid gap-3">
         <ChoiceCard
           icon={<TabletIcon />} onClick={() => setStep('baby')}
-          title="This is the baby’s screen" text="Start here, on the tablet or phone your baby will see." primary
+          title={t.welcome.babyTitle} text={t.welcome.babyText} primary
         />
         <ChoiceCard
           icon={<SmartphoneIcon />} onClick={() => setStep('parent')}
-          title="I’m a parent" text="Watch from this phone or computer. You’ll scan the baby screen’s code."
+          title={t.welcome.parentTitle} text={t.welcome.parentText}
         />
       </div>
       <p className="text-muted-foreground flex items-start justify-center gap-2 text-center text-sm">
         <LockIcon className="mt-0.5 size-4 shrink-0" />
-        Private by design. Video goes straight between your own devices, encrypted end to end.
+        {t.welcome.privacy}
       </p>
+      <LanguageSwitch className="mx-auto w-full max-w-xs" />
     </Centered>
   );
 }
@@ -56,20 +55,21 @@ function ChoiceCard({ icon, title, text, onClick, primary }: { icon: React.React
   return (
     <button
       type="button" onClick={onClick}
-      className={`group flex w-full items-center gap-4 rounded-2xl border p-5 text-left shadow-sm transition-all hover:shadow-md focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none ${primary ? 'bg-primary text-primary-foreground border-transparent' : 'bg-card'}`}
+      className={`group flex w-full items-center gap-4 rounded-2xl border p-5 text-start shadow-sm transition-all hover:shadow-md focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none ${primary ? 'bg-primary text-primary-foreground border-transparent' : 'bg-card'}`}
     >
       <span className={`grid size-12 shrink-0 place-items-center rounded-xl [&_svg]:size-6 ${primary ? 'bg-white/20' : 'bg-secondary text-secondary-foreground'}`}>{icon}</span>
       <span className="flex-1">
         <span className="block text-lg font-extrabold">{title}</span>
         <span className={`block text-sm ${primary ? 'opacity-90' : 'text-muted-foreground'}`}>{text}</span>
       </span>
-      <ChevronRightIcon className="size-5 opacity-60 transition-transform group-hover:translate-x-0.5" />
+      <ChevronRightIcon className="flip-rtl size-5 opacity-60" />
     </button>
   );
 }
 
 /** Sets this device up as the baby screen and starts it. Parents connect afterwards, by scanning its code. */
 function BabySetup({ back, onDone }: { back: () => void; onDone: () => void }) {
+  const t = useT();
   const [name, setName] = useState(guessDeviceName('baby'));
   const [months, setMonths] = useState(prefs.get('months', 2));
   const [limit, setLimit] = useState(String(prefs.get('limit', 20)));
@@ -84,7 +84,7 @@ function BabySetup({ back, onDone }: { back: () => void; onDone: () => void }) {
     try {
       prefs.set('months', months);
       prefs.set('limit', Number(limit));
-      await createFamily(name.trim() || 'Baby screen', 'baby');
+      await createFamily(name.trim() || t.device.babyFallback, 'baby');
       prefs.set('running', true);
       onDone();
     } catch (ex) {
@@ -95,31 +95,31 @@ function BabySetup({ back, onDone }: { back: () => void; onDone: () => void }) {
 
   return (
     <Centered>
-      <Button variant="ghost" size="sm" className="self-start" onClick={back}><ArrowLeftIcon /> Back</Button>
+      <Button variant="ghost" size="sm" className="self-start" onClick={back}><ArrowLeftIcon className="flip-rtl" /> {t.common.back}</Button>
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Set up the baby screen</h1>
-        <p className="text-muted-foreground mt-2">Put this device where your baby can see it, front camera facing them, and plug it in.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t.babySetup.title}</h1>
+        <p className="text-muted-foreground mt-2">{t.babySetup.intro}</p>
       </div>
       <form onSubmit={submit} className="grid gap-5">
         <div className="grid gap-2">
-          <Label htmlFor="name">Name this screen</Label>
+          <Label htmlFor="name">{t.babySetup.nameLabel}</Label>
           <Input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" required />
-          <p className="text-muted-foreground text-sm">For example “Nursery” or “Mia’s room”. Only your family sees it.</p>
+          <p className="text-muted-foreground text-sm">{t.babySetup.nameHelp}</p>
         </div>
         <div className="grid gap-2">
-          <Label>Baby’s age: <span className="text-primary">{ageLabel(months)}</span></Label>
-          <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => setMonths(v[0]!)} aria-label="Baby’s age in months" />
-          <p className="text-muted-foreground text-sm">{stageFor(months).note}</p>
+          <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(months)}</span></Label>
+          <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => setMonths(v[0]!)} aria-label={t.babySetup.ageAria} />
+          <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="limit">Screen time</Label>
+          <Label htmlFor="limit">{t.babySetup.screenTime}</Label>
           <NativeSelect id="limit" value={limit} onChange={(e) => setLimit(e.target.value)}>
-            {SCREEN_TIME.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            {SCREEN_TIME.map((v) => <option key={v} value={v}>{t.screenTime(v)}</option>)}
           </NativeSelect>
         </div>
         {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
-        <Button size="xl" type="submit" disabled={busy}><PlayIcon /> {busy ? 'Starting…' : 'Start the baby screen'}</Button>
-        <p className="text-muted-foreground text-center text-sm">Next, this screen shows a code. Scan it with your phone to watch.</p>
+        <Button size="xl" type="submit" disabled={busy}><PlayIcon /> {busy ? t.babySetup.starting : t.babySetup.start}</Button>
+        <p className="text-muted-foreground text-center text-sm">{t.babySetup.next}</p>
       </form>
     </Centered>
   );

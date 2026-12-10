@@ -1,30 +1,28 @@
-export function deviceKind(): string {
+import { getLang, t } from '@/i18n';
+
+export { clock, timeAgo } from '@/i18n';
+
+type Kind = keyof ReturnType<typeof t>['device']['kinds'];
+
+export function deviceKind(): Kind {
   const ua = navigator.userAgent;
-  return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad'
-    : /iPhone/.test(ua) ? 'iPhone'
-      : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet')
-        : /Windows/.test(ua) ? 'Windows computer' : /Mac/.test(ua) ? 'Mac' : 'device';
+  return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ipad'
+    : /iPhone/.test(ua) ? 'iphone'
+      : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'androidPhone' : 'androidTablet')
+        : /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : 'other';
 }
 
+/** A first suggestion for a device's name, in the current language (people can change it). */
 export function guessDeviceName(role: 'parent' | 'baby'): string {
-  return role === 'baby' ? 'Nursery' : `My ${deviceKind()}`;
+  const m = t().device;
+  return role === 'baby' ? m.babyDefault : m.mine(m.kinds[deviceKind()]);
 }
 
-export function timeAgo(ts: number | null): string {
-  if (!ts) return 'never';
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(ts).toLocaleDateString();
-}
-
-export function clock(sec: number): string {
-  const s = Math.max(0, Math.round(sec));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
-}
-
+/** A message for the person: the server's and the app's own errors, in the current language. */
 export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+  const m = t().errors;
+  if (!(e instanceof Error)) return m.generic;
+  const translated = m.server[e.message];
+  if (translated) return translated;
+  return getLang() === 'en' ? e.message : m.generic;
 }

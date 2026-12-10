@@ -8,12 +8,12 @@ function NativeSelect({ className, children, ...props }: React.ComponentProps<'s
     <div className="relative">
       <select
         data-slot="native-select"
-        className={cn('border-input dark:bg-input/30 h-11 w-full appearance-none rounded-md border bg-transparent pl-3 pr-9 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]', className)}
+        className={cn('border-input dark:bg-input/30 h-11 w-full appearance-none rounded-md border bg-transparent ps-3 pe-9 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]', className)}
         {...props}
       >
         {children}
       </select>
-      <ChevronDownIcon className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2" aria-hidden />
+      <ChevronDownIcon className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2" aria-hidden />
     </div>
   );
 }

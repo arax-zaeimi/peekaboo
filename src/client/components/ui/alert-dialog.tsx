@@ -22,7 +22,7 @@ function AlertDialogContent({ className, ...props }: React.ComponentProps<typeof
   );
 }
 function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div className={cn('flex flex-col gap-2 text-center sm:text-left', className)} {...props} />;
+  return <div className={cn('flex flex-col gap-2 text-center sm:text-start', className)} {...props} />;
 }
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />;

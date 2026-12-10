@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
 import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, openInvite, reviewClaims, type OpenedInvite } from '@/lib/identity';
@@ -32,13 +33,14 @@ type Step =
  * `me`/`session` are set when this device is already in a family (a parent adding a baby screen).
  */
 export function Connect({ code, me, session, back }: { code?: string; me: MeResponse | null; session?: Session; back?: () => void }) {
+  const t = useT();
   const [step, setStep] = useState<Step>(code ? { k: 'checking' } : { k: 'scan' });
   const failed = useRef(new Set<string>());
   const busy = useRef(false);
 
   const check = async (raw: string) => {
     const c = normalizeCode(raw);
-    if (!c) { setStep({ k: 'scan', error: 'That code doesn’t look right. It has 12 letters and numbers.' }); return; }
+    if (!c) { setStep({ k: 'scan', error: msg().connect.badCode }); return; }
     if (busy.current || failed.current.has(c)) return;
     busy.current = true;
     setStep({ k: 'checking' });
@@ -60,7 +62,7 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
 
   switch (step.k) {
     case 'checking':
-      return <Centered className="items-center text-center"><Loader2Icon className="text-primary size-12 animate-spin" /><p className="text-lg font-bold">Checking the code…</p></Centered>;
+      return <Centered className="items-center text-center"><Loader2Icon className="text-primary size-12 animate-spin" /><p className="text-lg font-bold">{t.connect.checking}</p></Centered>;
     case 'join': return <JoinForm inv={step.inv} onJoined={() => setStep({ k: 'waiting', inv: step.inv })} cancel={() => setStep({ k: 'scan' })} />;
     case 'waiting': return <Waiting who={{ name: step.inv.info.inviterName, role: step.inv.info.inviterRole }} />;
     case 'adopt': return <AdoptForm inv={step.inv} session={session!} onStart={() => setStep({ k: 'adopting', inv: step.inv })} onDone={(name) => setStep({ k: 'adopted', name })} onError={(error) => setStep({ k: 'scan', error })} />;
@@ -68,38 +70,36 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
       return (
         <Centered className="items-center text-center">
           <Loader2Icon className="text-primary size-12 animate-spin" />
-          <h1 className="text-2xl font-extrabold">Adding {step.inv.info.inviterName}…</h1>
-          <p className="text-muted-foreground">Keep both screens open for a moment.</p>
+          <h1 className="text-2xl font-extrabold">{t.connect.adding(step.inv.info.inviterName)}</h1>
+          <p className="text-muted-foreground">{t.connect.keepOpen}</p>
         </Centered>
       );
     case 'adopted':
       return (
         <Centered className="items-center text-center">
           <CheckCircle2Icon className="text-success size-14" />
-          <h1 className="text-2xl font-extrabold">{step.name} is in your family</h1>
+          <h1 className="text-2xl font-extrabold">{t.connect.adopted(step.name)}</h1>
           {/* The address is already "/", so changing only the hash would not reload into the app. */}
-          <Button size="lg" onClick={() => { location.replace('/#home'); location.reload(); }}>Done</Button>
+          <Button size="lg" onClick={() => { location.replace('/#home'); location.reload(); }}>{t.common.done}</Button>
         </Centered>
       );
     case 'same':
       return (
         <Centered className="text-center">
           <CheckCircle2Icon className="text-success mx-auto size-14" />
-          <h1 className="text-2xl font-extrabold">Already connected</h1>
-          <p className="text-muted-foreground">This device is already part of that family.</p>
-          <Button size="lg" asChild><a href="/">Open Peekaboo</a></Button>
+          <h1 className="text-2xl font-extrabold">{t.connect.sameTitle}</h1>
+          <p className="text-muted-foreground">{t.connect.sameBody}</p>
+          <Button size="lg" asChild><a href="/">{t.common.openApp}</a></Button>
         </Centered>
       );
     case 'other':
       return (
         <Centered className="text-center">
-          <h1 className="text-2xl font-extrabold">This device belongs to another family</h1>
+          <h1 className="text-2xl font-extrabold">{t.connect.otherTitle}</h1>
           <p className="text-muted-foreground">
-            {me?.device.role === 'baby'
-              ? 'A baby screen can’t scan codes. Scan this code with a parent’s phone instead.'
-              : 'That baby screen already has its own parents. Ask one of them to invite you, or remove this device in Settings and scan again.'}
+            {me?.device.role === 'baby' ? t.connect.otherBaby : t.connect.otherParent}
           </p>
-          <Button size="lg" asChild><a href="/">Open Peekaboo</a></Button>
+          <Button size="lg" asChild><a href="/">{t.common.openApp}</a></Button>
         </Centered>
       );
     case 'scan':
@@ -108,43 +108,45 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
 }
 
 function ScanStep({ error, onCode, back, adding, ignore }: { error?: string; onCode: (c: string) => void; back?: () => void; adding: boolean; ignore: Set<string> }) {
+  const t = useT();
   const [typed, setTyped] = useState('');
   const [typing, setTyping] = useState(false);
   const submit = (e: FormEvent) => { e.preventDefault(); onCode(typed); };
   return (
     <Centered className="justify-start">
-      {back && <Button variant="ghost" size="sm" className="self-start" onClick={back}><ArrowLeftIcon /> Back</Button>}
+      {back && <Button variant="ghost" size="sm" className="self-start" onClick={back}><ArrowLeftIcon className="flip-rtl" /> {t.common.back}</Button>}
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">{adding ? 'Scan the new baby screen' : 'Scan the baby screen'}</h1>
-        <ol className="text-muted-foreground mt-3 grid list-decimal gap-1.5 pl-5">
-          <li>On the baby’s tablet, open <strong className="text-foreground">{location.host}</strong>{adding ? ', tap ' : ' and start it (tap '}<strong className="text-foreground">This is the baby’s screen</strong>{adding ? ' and Start.' : ').'}</li>
-          <li>On the baby screen, <strong className="text-foreground">press and hold</strong> the round button in the top corner. Its code appears.</li>
-          <li>Point this phone at the code.</li>
+        <h1 className="text-3xl font-extrabold tracking-tight">{adding ? t.connect.scanNewTitle : t.connect.scanTitle}</h1>
+        <ol className="text-muted-foreground mt-3 grid list-decimal gap-1.5 ps-5">
+          <li><Rich text={t.connect.step1(location.host, adding)} /></li>
+          <li><Rich text={t.connect.step2} /></li>
+          <li>{t.connect.step3}</li>
         </ol>
       </div>
       <Scanner onCode={onCode} ignore={ignore} />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {typing ? (
         <form onSubmit={submit} className="grid gap-2">
-          <Label htmlFor="code">Code shown under the picture</Label>
+          <Label htmlFor="code">{t.connect.codeLabel}</Label>
           <div className="flex gap-2">
             <Input
-              id="code" value={typed} placeholder="XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false}
+              id="code" dir="ltr" value={typed} placeholder="XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false}
               className="font-mono text-lg tracking-widest uppercase"
               onChange={(e) => { const r = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12); setTyped(r.match(/.{1,4}/g)?.join('-') ?? ''); }}
             />
-            <Button type="submit">Continue</Button>
+            <Button type="submit">{t.common.continue}</Button>
           </div>
         </form>
       ) : (
-        <Button variant="outline" onClick={() => setTyping(true)}><KeyboardIcon /> Type the code instead</Button>
+        <Button variant="outline" onClick={() => setTyping(true)}><KeyboardIcon /> {t.connect.typeInstead}</Button>
       )}
-      {!adding && <p className="text-muted-foreground text-center text-sm">Got an invite link from another parent? Just open it on this phone.</p>}
+      {!adding && <p className="text-muted-foreground text-center text-sm">{t.connect.linkHint}</p>}
     </Centered>
   );
 }
 
 function JoinForm({ inv, onJoined, cancel }: { inv: OpenedInvite; onJoined: () => void; cancel: () => void }) {
+  const t = useT();
   const role = inv.info.role;
   const [name, setName] = useState(guessDeviceName(role));
   const [busy, setBusy] = useState(false);
@@ -162,26 +164,24 @@ function JoinForm({ inv, onJoined, cancel }: { inv: OpenedInvite; onJoined: () =
   };
   return (
     <Centered>
-      <div className="text-success flex items-center gap-2 font-bold"><ShieldCheckIcon className="size-5" /> Code verified</div>
+      <div className="text-success flex items-center gap-2 font-bold"><ShieldCheckIcon className="size-5" /> {t.connect.verified}</div>
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">
-          {role === 'baby' ? 'Make this the baby screen' : fromBaby ? `Watch ${inv.info.inviterName}` : `${inv.info.inviterName} invited you`}
+          {role === 'baby' ? t.connect.joinBabyTitle : fromBaby ? t.connect.watchTitle(inv.info.inviterName) : t.connect.invitedTitle(inv.info.inviterName)}
         </h1>
         <p className="text-muted-foreground mt-2">
-          {role === 'baby'
-            ? 'Your family’s parent devices will be able to see and hear this device’s camera and choose what it shows.'
-            : 'You’ll be able to watch your baby, talk to them and choose what the baby screen shows, together with the other parents.'}
+          {role === 'baby' ? t.connect.joinBabyBody : t.connect.joinParentBody}
         </p>
       </div>
       <form onSubmit={submit} className="grid gap-4">
         <div className="grid gap-2">
-          <Label htmlFor="devname">Name this device</Label>
+          <Label htmlFor="devname">{t.connect.nameDevice}</Label>
           <Input id="devname" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" required />
-          <p className="text-muted-foreground text-sm">For example “Dad’s phone”. The family sees this name.</p>
+          <p className="text-muted-foreground text-sm">{t.connect.nameHelp}</p>
         </div>
         {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
-        <Button size="xl" type="submit" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</Button>
-        <Button variant="ghost" type="button" onClick={cancel}>Cancel</Button>
+        <Button size="xl" type="submit" disabled={busy}>{busy ? t.connect.connectingButton : t.connect.connect}</Button>
+        <Button variant="ghost" type="button" onClick={cancel}>{t.common.cancel}</Button>
       </form>
     </Centered>
   );
@@ -195,6 +195,7 @@ function JoinForm({ inv, onJoined, cancel }: { inv: OpenedInvite; onJoined: () =
 function AdoptForm({ inv, session, onStart, onDone, onError }: {
   inv: OpenedInvite; session: Session; onStart: () => void; onDone: (name: string) => void; onError: (e: string) => void;
 }) {
+  const t = useT();
   const go = async () => {
     onStart();
     try {
@@ -212,7 +213,7 @@ function AdoptForm({ inv, session, onStart, onDone, onError }: {
         const added = session.devices.find((d) => !before.has(d.id) && d.role === 'baby' && d.trusted);
         if (added) { onDone(added.name); return; }
       }
-      onError('The baby screen didn’t answer. Keep its code on screen and try again.');
+      onError(msg().connect.adoptTimeout);
     } catch (e) {
       onError(errorText(e));
     }
@@ -222,13 +223,13 @@ function AdoptForm({ inv, session, onStart, onDone, onError }: {
       <Card>
         <CardContent className="grid gap-4 text-center">
           <span className="bg-secondary mx-auto grid size-16 place-items-center rounded-2xl"><TabletIcon className="size-8" /></span>
-          <h1 className="text-2xl font-extrabold">Add “{inv.info.inviterName}” to your family?</h1>
-          <p className="text-muted-foreground">Every parent in your family will be able to watch it and choose what it shows.</p>
-          <Button size="xl" onClick={() => void go()}><UserPlusIcon /> Add baby screen</Button>
-          <Button variant="ghost" asChild><a href="/">Cancel</a></Button>
+          <h1 className="text-2xl font-extrabold">{t.connect.adoptTitle(inv.info.inviterName)}</h1>
+          <p className="text-muted-foreground">{t.connect.adoptBody}</p>
+          <Button size="xl" onClick={() => void go()}><UserPlusIcon /> {t.connect.adoptButton}</Button>
+          <Button variant="ghost" asChild><a href="/">{t.common.cancel}</a></Button>
         </CardContent>
       </Card>
-      <p className="text-muted-foreground text-center text-sm">Code {formatCode(inv.code)}</p>
+      <p className="text-muted-foreground text-center text-sm">{t.connect.codeLine(formatCode(inv.code))}</p>
     </Centered>
   );
 }
