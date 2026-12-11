@@ -81,6 +81,13 @@ The repository includes a complete stack: the app, [Caddy](https://caddyserver.c
 
 The app container runs read-only, as a non-root user, with all Linux capabilities dropped. Data lives in the `app-data` volume (a single SQLite file). Back it up **together with `.env`**: the baby log is encrypted with `DATA_KEY`, and can't be read without it. The automatic deploy creates `DATA_KEY` once if `.env` doesn't have one, and never replaces it.
 
+**Optional settings from GitHub.** On the automatic deploy you can keep the optional settings in the repository's `production` environment instead of editing `.env` on the server (Settings → Environments → production):
+
+- secrets: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_CLIENT_SECRET`
+- variables: `GOOGLE_CLIENT_ID`, `AI_PROVIDER`, `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `AI_PER_DAY`
+
+Each deploy copies the ones that are set into the server's `.env`; anything not set keeps the server's value. Run the workflow by hand (Actions → CI and deploy → Run workflow) to apply a change without a new merge.
+
 ### Configuration
 
 | Variable | Default | Meaning |

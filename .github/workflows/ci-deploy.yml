@@ -81,12 +81,36 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           printf 'Host app\n  HostName %s\n  User ubuntu\n  IdentityFile ~/.ssh/deploy\n  StrictHostKeyChecking yes\n  ConnectTimeout 15\n' "$HOST" > ~/.ssh/config
 
+      - name: Collect app settings
+        # Optional settings kept in GitHub: secrets for keys, variables for the rest. Only the ones
+        # that are set are sent; the server keeps its current value for any that are not.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          AI_PER_DAY: ${{ vars.AI_PER_DAY }}
+        run: |
+          umask 077
+          : > app-settings.env
+          for k in ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_CLIENT_SECRET GOOGLE_CLIENT_ID AI_PROVIDER ANTHROPIC_MODEL OPENAI_MODEL AI_PER_DAY; do
+            v="${!k}"
+            [ -n "$v" ] || continue
+            # Plain characters only, so the value can't break the .env file (never printed).
+            if ! [[ "$v" =~ ^[A-Za-z0-9._:/+=@-]+$ ]]; then echo "::error::$k has characters that are not allowed"; exit 1; fi
+            printf '%s=%s\n' "$k" "$v" >> app-settings.env
+            echo "sending $k"
+          done
+
       - name: Upload and deploy
         run: |
           for i in $(seq 1 12); do ssh app true && break; sleep 5; done
           # A freshly built server installs Docker on first boot: wait for it to finish (up to 10 minutes).
           for i in $(seq 1 60); do ssh app test -f /var/lib/peekaboo-bootstrap-done && break; echo "waiting for first boot ($i)"; sleep 10; done
-          scp image.tar.gz docker-compose.yml deploy/Caddyfile deploy/turnserver.conf deploy/remote-deploy.sh app:/opt/peekaboo/incoming/
+          scp image.tar.gz docker-compose.yml deploy/Caddyfile deploy/turnserver.conf deploy/remote-deploy.sh app-settings.env app:/opt/peekaboo/incoming/
           ssh app "bash /opt/peekaboo/incoming/remote-deploy.sh $TAG"
 
       - name: Close SSH
@@ -98,4 +122,4 @@ jobs:
 
       - name: Clean up
         if: always()
-        run: rm -f ~/.ssh/deploy image.tar.gz fw-open.json
+        run: rm -f ~/.ssh/deploy image.tar.gz fw-open.json app-settings.env
