@@ -292,6 +292,7 @@ export const fa: Messages = {
     home: 'خانه',
     connectingSecurely: 'در حال برقراری اتصال امن…',
     tapStart: 'روی صفحهٔ کودک، «روشن کردن» را بزنید.',
+    tapForSound: 'برای شنیدن صدا بزنید',
     canSeeYou: 'کودک شما را می‌بیند و صدایتان را می‌شنود',
     alsoWatching: (names) => `هم‌زمان در حال تماشا: ${names}`,
     onScreen: (name) => `${name} روی صفحهٔ کودک است`,

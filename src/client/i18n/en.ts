@@ -288,6 +288,7 @@ export const en = {
     home: 'Home',
     connectingSecurely: 'Connecting securely…',
     tapStart: 'Tap Start on the baby screen.',
+    tapForSound: 'Tap for sound',
     canSeeYou: 'Your baby can see and hear you',
     alsoWatching: (names: string) => `Also watching: ${names}`,
     onScreen: (name: string) => `${name} is on the baby screen`,

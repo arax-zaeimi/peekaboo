@@ -50,6 +50,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const [state, setState] = useState<CallState>('connecting');
   const [st, setSt] = useState<BabyStatus | null>(null);
   const [muted, setMuted] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false); // the browser blocked sound until a tap
   const [talking, setTalking] = useState(false);
   const [showing, setShowing] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -97,6 +98,14 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const alertRef = useRef(alertNow);
   alertRef.current = alertNow;
 
+  /** Turns sound on from a tap, which browsers accept as permission to play it. */
+  const unmute = () => {
+    const v = feed.current;
+    setMuted(false);
+    setNeedsTap(false);
+    if (v) { v.muted = false; v.play().catch(() => {}); }
+  };
+
   // ---------- the call ----------
   useEffect(() => {
     if (!baby || !info || baby.role !== 'baby') { location.hash = ''; return; }
@@ -108,7 +117,14 @@ export function Watch({ session: s, babyId, approvals, guest }: {
       stream(stream) {
         const v = feed.current!;
         if (v.srcObject !== stream) v.srcObject = stream;
-        v.play().catch(() => {});
+        v.play().catch(() => {
+          // Browsers block sound until the person has tapped the page (a guest opening a link
+          // hasn't). Start the picture silently, which is always allowed, and offer sound.
+          v.muted = true;
+          setMuted(true);
+          setNeedsTap(true);
+          v.play().catch(() => {});
+        });
       },
       screen(stream) {
         const v = screenView.current;
@@ -268,6 +284,11 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 </div>
               </div>
             )}
+            {needsTap && live && (
+              <button type="button" onClick={unmute} className="absolute inset-x-0 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-black/65 px-5 py-3 font-bold text-white shadow-lg backdrop-blur">
+                <Volume2Icon className="size-5" /> {t.watch.tapForSound}
+              </button>
+            )}
             <ScreenMirror screenRef={screenView} selfRef={selfView} hasScreen={hasScreen && live} showingMe={showing} shownBy={shownBy} />
             {flash && <div className="absolute inset-0 bg-white/70" />}
             <div className="absolute start-3 top-3 grid justify-items-start gap-2">
@@ -279,7 +300,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               )}
             </div>
             <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-10 sm:gap-2 sm:p-3">
-              <Tool on={!muted} onClick={() => setMuted((m) => !m)} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
+              <Tool on={!muted} onClick={() => { if (muted) unmute(); else setMuted(true); }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
               {!guest && <>
               <Tool
                 on={talking} icon={<MicIcon />} label={talking ? t.watch.tools.talking : t.watch.tools.holdToTalk}
