@@ -11,6 +11,22 @@ IN="$APP/incoming"
 cd "$APP"
 [[ -f .env ]] || { echo "missing $APP/.env (run the one-time setup first)" >&2; exit 1; }
 
+# Optional settings sent from GitHub (see the workflow). Each one replaces the line with the same
+# name; anything not sent keeps its current value. The file is removed straight away.
+SETTINGS="$IN/app-settings.env"
+if [[ -s "$SETTINGS" ]]; then
+  while IFS= read -r line; do
+    key="${line%%=*}"
+    case "$key" in
+      ANTHROPIC_API_KEY|OPENAI_API_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_CLIENT_ID|AI_PROVIDER|ANTHROPIC_MODEL|OPENAI_MODEL|AI_PER_DAY) ;;
+      *) echo "ignoring unknown setting" >&2; continue ;;
+    esac
+    ( umask 077; grep -v "^$key=" .env > .env.new || true; printf '%s\n' "$line" >> .env.new; cat .env.new > .env; rm -f .env.new )
+    echo "Set $key"
+  done < "$SETTINGS"
+fi
+rm -f "$SETTINGS"
+
 # The key that encrypts baby records at rest. Made once and never replaced: losing it
 # makes the stored records unreadable, so back up .env along with the data volume.
 if ! grep -qE '^DATA_KEY=[0-9a-f]{64}$' .env; then
