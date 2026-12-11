@@ -94,6 +94,21 @@ export async function generateDeviceKey(): Promise<DeviceKey> {
 }
 
 /**
+ * The #fragment of a guest link. It ends in ".v1" so the link never ends in "-" or "_",
+ * which chat apps often leave out of a link when they make it tappable.
+ */
+export function guestFragment(d: string): string {
+  return `${d}.v1`;
+}
+
+/** Finds the 43-character secret in a guest link's #fragment, with or without the ".v1" ending. */
+export function guestSecretFrom(fragment: string): string | null {
+  let text = fragment;
+  try { text = decodeURIComponent(fragment); } catch { /* keep it as it is */ }
+  return text.split(/[^A-Za-z0-9_-]+/).find((part) => part.length === 43) ?? null;
+}
+
+/**
  * A key pair for a guest link. Its private part (`d`, 43 characters) goes in the link's
  * #fragment, so it is made extractable; the parent's copy is dropped as soon as the link exists.
  */

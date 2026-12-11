@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { b64u, generateDeviceKey, inviteKeys, mac, randomId, sign, statements } from '../src/shared/crypto.js';
+import { b64u, generateDeviceKey, guestFragment, guestSecretFrom, inviteKeys, mac, randomId, sign, statements } from '../src/shared/crypto.js';
 import type { GuestOpenResponse, MeResponse } from '../src/shared/protocol.js';
 import { ageOf, percentile, summarize, valueAtZ, type Entry } from '../src/shared/care.js';
 import { VACCINE_SCHEDULE, MILESTONES } from '../src/shared/care-content.js';
@@ -566,5 +566,21 @@ describe('storage security', () => {
   it('has no Google routes when Google is not set up', async () => {
     const r = await fetch(base + '/auth/google/start', { redirect: 'manual' });
     expect(r.status).toBe(404);
+  });
+});
+
+describe('guest link fragment', () => {
+  const d = 'A'.repeat(41) + '-_';
+  it('never ends in a character chat apps drop from links', () => {
+    expect(guestFragment(d)).toMatch(/[A-Za-z0-9]$/);
+    expect(guestSecretFrom(guestFragment(d))).toBe(d);
+  });
+  it('still opens links made before the ending, and survives what chat apps add', () => {
+    expect(guestSecretFrom(d)).toBe(d);
+    expect(guestSecretFrom(encodeURIComponent(guestFragment(d)) + ')')).toBe(d);
+  });
+  it('refuses a link that lost characters', () => {
+    expect(guestSecretFrom(d.slice(0, 42))).toBeNull();
+    expect(guestSecretFrom('')).toBeNull();
   });
 });
