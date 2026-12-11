@@ -3,7 +3,7 @@
 // Privacy: the provider never receives names, notes, photos, exact dates, places
 // or anything typed into the log. It gets an anonymous summary: age in weeks,
 // sex (for growth), province (for vaccines), daily totals and growth percentiles.
-// Questions parents type into "Ask" are sent as written, and the screen says so.
+// Questions parents type into "Ask" are sent as written, and the screen under the box says so.
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { z } from 'zod';

@@ -1,6 +1,6 @@
 import { Loader2Icon, WifiOffIcon } from 'lucide-react';
 import { useEffect } from 'react';
-import type { MeResponse } from '../../shared/protocol';
+import type { MeResponse, Role } from '../../shared/protocol';
 import { Centered } from '@/components/page';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
@@ -36,10 +36,10 @@ export function Offline({ retry }: { retry: () => void }) {
   );
 }
 
-export function KeyLost({ onReset }: { onReset: () => void }) {
+export function KeyLost({ onReset, signIn }: { onReset: () => void; signIn?: boolean }) {
   const t = useT();
   return (
-    <Notice title={t.notices.keyLostTitle} action={<Button size="lg" onClick={onReset}>{t.notices.connectAgain}</Button>}>
+    <Notice title={t.notices.keyLostTitle} action={<Button size="lg" onClick={onReset}>{signIn ? t.hub.auth.keyLostSignIn : t.notices.connectAgain}</Button>}>
       <p>{t.notices.keyLostBody}</p>
       <p className="mt-3 text-sm">{t.notices.keyLostTip}</p>
     </Notice>
@@ -47,7 +47,7 @@ export function KeyLost({ onReset }: { onReset: () => void }) {
 }
 
 /** After joining: wait until the baby screen or the inviting parent approves this device. */
-export function Waiting({ me, who }: { me?: MeResponse; who?: { name: string; role: 'parent' | 'baby' } }) {
+export function Waiting({ me, who }: { me?: MeResponse; who?: { name: string; role: Role } }) {
   const t = useT();
   useEffect(() => {
     let dead = false;

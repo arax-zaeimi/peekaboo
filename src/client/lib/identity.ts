@@ -7,9 +7,9 @@
 // Trusted public keys are pinned locally. The server is only a messenger:
 // it can drop or delay messages but cannot make a device trust a new key.
 import {
-  generateDeviceKey, inviteKeys, mac, macVerify, newInviteCode, sign, statements, verify, type DeviceKey,
+  generateDeviceKey, importGuestKey, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
 } from '../../shared/crypto.js';
-import type { DeviceInfo, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
+import type { DeviceInfo, GuestOpenResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
 import { api } from './api.js';
 import { kv, requestPersistence } from './store.js';
 
@@ -44,23 +44,28 @@ async function pin(entries: RosterEntry[]): Promise<void> {
   await kv.set('trust', t);
 }
 
-/** Works out which family devices this device can trust, and pins newly verified ones. */
-export async function resolveTrust(me: MeResponse, identity: Identity): Promise<FamilyDevice[]> {
+/**
+ * Works out which family devices this device can trust, and pins newly verified ones.
+ * Guests are trusted only through a parent's guest signature that names their end time, and
+ * only until then; they are never pinned.
+ */
+export async function resolveTrust(me: MeResponse, identity: Identity, now = Date.now()): Promise<FamilyDevice[]> {
   const pinned = (await kv.get<TrustMap>('trust')) ?? {};
   pinned[identity.id] = { id: identity.id, pub: identity.pub, role: me.device.role };
   const ok = new Map<string, DeviceInfo>();
-  for (const d of me.devices) {
+  const members = me.devices.filter((d) => d.role !== 'guest');
+  for (const d of members) {
     const p = pinned[d.id];
     if (p && p.pub === d.pub && p.role === d.role) ok.set(d.id, d);
   }
   let grew = true;
   while (grew) {
     grew = false;
-    for (const d of me.devices) {
+    for (const d of members) {
       if (ok.has(d.id)) continue;
       for (const e of d.endorsements) {
         const signer = ok.get(e.signer);
-        if (!signer) continue;
+        if (!signer || signer.role === 'guest') continue;
         if (await verify(signer.pub, statements.endorse(me.device.familyId, d.id, d.pub, d.role), e.sig)) {
           ok.set(d.id, d);
           grew = true;
@@ -73,7 +78,25 @@ export async function resolveTrust(me: MeResponse, identity: Identity): Promise<
   const next: TrustMap = {};
   for (const d of ok.values()) next[d.id] = { id: d.id, pub: d.pub, role: d.role };
   await kv.set('trust', next);
+
+  for (const d of me.devices) {
+    if (d.role !== 'guest' || !d.expiresAt || d.expiresAt <= now) continue;
+    for (const e of d.endorsements) {
+      const signer = ok.get(e.signer);
+      if (signer?.role !== 'parent') continue;
+      if (await verify(signer.pub, statements.guest(me.device.familyId, d.id, d.pub, d.expiresAt), e.sig)) { ok.set(d.id, d); break; }
+    }
+  }
   return me.devices.map((d) => ({ ...d, trusted: ok.has(d.id) }));
+}
+
+/** A guest trusts exactly the devices in the roster that its link proved. Nothing is stored. */
+export function guestTrust(me: MeResponse, roster: RosterEntry[]): FamilyDevice[] {
+  const ok = new Map(roster.map((r) => [r.id, r]));
+  return me.devices.map((d) => {
+    const r = ok.get(d.id);
+    return { ...d, trusted: d.id === me.device.id || (!!r && r.pub === d.pub && r.role === d.role) };
+  });
 }
 
 // ---------- founding a family (normally by the baby screen) ----------
@@ -95,7 +118,7 @@ export interface InviteOptions {
 export async function createInvite(familyId: string, devices: FamilyDevice[], role: Role, opts: InviteOptions = {}): Promise<{ code: string; lookupId: string; expiresAt: number }> {
   const code = opts.code ?? newInviteCode();
   const { lookupId, macKey } = await inviteKeys(code);
-  const roster = devices.filter((d) => d.trusted).map((d) => ({ id: d.id, pub: d.pub, role: d.role }));
+  const roster = devices.filter((d) => d.trusted && d.role !== 'guest').map((d) => ({ id: d.id, pub: d.pub, role: d.role }));
   const rosterMac = await mac(macKey, statements.roster(familyId, role, roster));
   const { expiresAt } = await api.createInvite({ lookupId, role, roster, rosterMac, ttl: opts.ttl ?? 'short' });
   const invites = (await kv.get<InviteMap>('invites')) ?? {};
@@ -178,4 +201,56 @@ export async function joinFamily(inv: OpenedInvite, name: string): Promise<void>
   const joinMac = await mac(inv.macKey, statements.join(inv.lookupId, id.id, id.pub, inv.info.role));
   await api.claimInvite({ lookupId: inv.lookupId, pub: id.pub, name, joinMac });
   await pin(inv.info.roster);
+}
+
+/**
+ * A signed-in parent device that a baby screen does not trust yet scanned that baby screen's
+ * code. It trusts the screen from the verified roster, and proves it holds the code so the
+ * screen endorses it in turn.
+ */
+export async function vouch(inv: OpenedInvite, identity: Identity): Promise<void> {
+  const joinMac = await mac(inv.macKey, statements.join(inv.lookupId, identity.id, identity.pub, 'parent'));
+  await api.vouch(inv.lookupId, joinMac);
+  await pin(inv.info.roster);
+}
+
+/** Puts a freshly made device key in place of any old one (after signing in on this browser). */
+export async function freshIdentity(): Promise<Identity> {
+  return newIdentity();
+}
+
+// ---------- guest links ----------
+export interface GuestLink { url: string; deviceId: string; expiresAt: number }
+
+/**
+ * Makes a view-only link to some baby screens. A fresh key pair is made for the guest; this
+ * parent signs "this key may watch until T"; the private part rides in the link's #fragment,
+ * which browsers never send to a server. The baby screens check the signature and the time.
+ */
+export async function createGuestLink(identity: Identity, familyId: string, devices: FamilyDevice[], babyIds: string[], label: string, minutes: number): Promise<GuestLink> {
+  const { key, d } = await newGuestKey();
+  const expiresAt = Date.now() + minutes * 60_000;
+  const sig = await sign(identity.privateKey, statements.guest(familyId, key.id, key.pub, expiresAt));
+  const { lookupId, macKey } = await inviteKeys('guest/' + d);
+  const me = devices.find((x) => x.id === identity.id);
+  const roster: RosterEntry[] = devices
+    .filter((x) => x.trusted && x.role === 'baby' && babyIds.includes(x.id))
+    .map((x) => ({ id: x.id, pub: x.pub, role: x.role }));
+  if (me) roster.push({ id: me.id, pub: me.pub, role: 'parent' });
+  const rosterMac = await mac(macKey, statements.roster(familyId, 'guest', roster));
+  const r = await api.createShare({ lookupId, pub: key.pub, sig, label, minutes, expiresAt, roster, rosterMac });
+  return { url: `${location.origin}/guest#${d}`, deviceId: r.deviceId, expiresAt: r.expiresAt };
+}
+
+export interface OpenedGuest { identity: Identity; info: GuestOpenResponse }
+
+/** Opens a guest link: checks the roster against the link's secret and rebuilds the guest key. */
+export async function openGuestLink(d: string): Promise<OpenedGuest> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(d)) throw new TamperedInviteError('This link is not complete. Ask the parents to send it again.');
+  const { lookupId, macKey } = await inviteKeys('guest/' + d);
+  const info = await api.openGuest(lookupId);
+  const ok = await macVerify(macKey, statements.roster(info.familyId, 'guest', info.roster), info.rosterMac);
+  const identity = ok ? await importGuestKey(d, info.guest.pub) : null;
+  if (!identity || identity.id !== info.guest.id) throw new TamperedInviteError('This link could not be verified. Ask the parents for a new one.');
+  return { identity, info };
 }

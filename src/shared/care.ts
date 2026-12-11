@@ -67,6 +67,11 @@ export interface Insight {
 // ---------- ages ----------
 const DAY = 86_400_000;
 
+/** Sleep and breastfeeding have a start and an end, and can run as a timer. Everything else happens at one moment. */
+export function isTimed(d: EntryData): boolean {
+  return d.type === 'sleep' || (d.type === 'feed' && d.kind === 'breast');
+}
+
 export function parseDate(d: string): Date {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(y!, (m ?? 1) - 1, day ?? 1);

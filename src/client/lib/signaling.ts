@@ -1,7 +1,8 @@
 import type { ServerMessage, SignalData } from '../../shared/protocol.js';
 import { api, ApiError } from './api.js';
 
-export type LocalMessage = ServerMessage | { t: 'removed' } | { t: 'connection'; up: boolean };
+/** removed: this device left the family (keys are wiped). signed-out: the sign-in ended (keys stay, to sign in again). */
+export type LocalMessage = ServerMessage | { t: 'removed' } | { t: 'signed-out' } | { t: 'connection'; up: boolean };
 type Handler = (m: LocalMessage) => void;
 
 /** WebSocket to the relay, with automatic reconnect. */
@@ -49,19 +50,22 @@ export class Signaling {
       this.up = false;
       if (wasUp) this.emit({ t: 'connection', up: false });
       if (e.code === 4001) return this.removed();
+      if (e.code === 4002) return this.end({ t: 'signed-out' });
       if (this.stopped) return;
       // After a few failed attempts, check whether this device was removed while offline.
       if (++this.failures === 3) {
-        api.me().catch((err) => { if (err instanceof ApiError && err.status === 401) this.removed(); });
+        api.me().catch((err) => { if (err instanceof ApiError && err.status === 401) this.end({ t: 'signed-out' }); });
       }
       this.retryTimer = window.setTimeout(() => this.connect(), this.backoff);
       this.backoff = Math.min(15_000, this.backoff * 2);
     };
   }
 
-  private removed(): void {
+  private removed(): void { this.end({ t: 'removed' }); }
+
+  private end(m: LocalMessage): void {
     this.stopped = true;
-    this.emit({ t: 'removed' });
+    this.emit(m);
   }
 
   private emit(m: LocalMessage): void {

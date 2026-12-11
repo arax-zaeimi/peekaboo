@@ -126,8 +126,10 @@ describe('accounts', () => {
     const other = await secondPhone(email);
     const x = await new Client().init();
     expect((await x.req('POST', '/api/auth/recover', { email, recoveryCode: 'AAAAA-AAAAA-AAAAA-AAAAA', password: 'brand new password' })).status).toBe(401);
+    srv.store.updateAccount(srv.store.accountByEmail(email)!.id, { google_sub: 'someone-elses-google' });
     const r = await x.req('POST', '/api/auth/recover', { email, recoveryCode: data.recoveryCode.toLowerCase(), password: 'brand new password' });
     expect(r.status).toBe(200);
+    expect(srv.store.accountByEmail(email)!.google_sub).toBeNull();
     expect(r.data.recoveryCode).not.toBe(data.recoveryCode);
     expect((await c.req('GET', '/api/me')).status).toBe(401);
     expect((await other.req('GET', '/api/me')).status).toBe(401);
@@ -299,6 +301,69 @@ describe('guest links', () => {
   });
 });
 
+describe('vouching for a signed-in phone', () => {
+  /** The baby screen shows a parent invite, the way its "add a phone" code does. */
+  async function babyInvite(baby: Client, familyId: string) {
+    const code = (await import('../src/shared/crypto.js')).newInviteCode();
+    const { lookupId, macKey } = await inviteKeys(code);
+    const roster = [{ id: baby.key.id, pub: baby.key.pub, role: 'baby' as const }];
+    const rosterMac = await mac(macKey, statements.roster(familyId, 'parent', roster));
+    expect((await baby.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac })).status).toBe(200);
+    return { lookupId, macKey };
+  }
+
+  it('lets a signed-in parent phone ask a baby screen to trust it by scanning its code', async () => {
+    const { parent, familyId, email } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    const phone = await secondPhone(email);
+    const inv = await babyInvite(baby, familyId);
+    const joinMac = await mac(inv.macKey, statements.join(inv.lookupId, phone.key.id, phone.key.pub, 'parent'));
+    const b = await baby.ws();
+    const told = b.next('invite-claimed');
+    expect((await phone.req('POST', '/api/invites/vouch', { lookupId: inv.lookupId, joinMac })).status).toBe(200);
+    await told;
+    const pending = (await baby.req('GET', '/api/invites/pending')).data.claims as { device: { id: string }; joinMac: string }[];
+    expect(pending.find((c) => c.device.id === phone.key.id)?.joinMac).toBe(joinMac);
+    // Once the baby screen endorses it, it is no longer pending.
+    const sig = await sign(baby.key.privateKey, statements.endorse(familyId, phone.key.id, phone.key.pub, 'parent'));
+    expect((await baby.req('POST', '/api/endorse', { deviceId: phone.key.id, sig })).status).toBe(200);
+    expect((await baby.req('GET', '/api/invites/pending')).data.claims).toHaveLength(0);
+    // A code can be used only once.
+    expect((await phone.req('POST', '/api/invites/vouch', { lookupId: inv.lookupId, joinMac })).status).toBe(404);
+    b.ws.close();
+  });
+
+  it('refuses vouching from another family, from a baby screen, or for a baby-screen invite', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    const inv = await babyInvite(baby, familyId);
+    const joinMac = 'a'.repeat(43);
+    const other = await newParent();
+    expect((await other.parent.req('POST', '/api/invites/vouch', { lookupId: inv.lookupId, joinMac })).status).toBe(404);
+    expect((await baby.req('POST', '/api/invites/vouch', { lookupId: inv.lookupId, joinMac })).status).toBe(403);
+    // An invite for a new baby screen can't be claimed by an existing phone.
+    const code = (await import('../src/shared/crypto.js')).newInviteCode();
+    const k = await inviteKeys(code);
+    const roster = [{ id: parent.key.id, pub: parent.key.pub, role: 'parent' as const }];
+    const rosterMac = await mac(k.macKey, statements.roster(familyId, 'baby', roster));
+    expect((await parent.req('POST', '/api/invites', { lookupId: k.lookupId, role: 'baby', roster, rosterMac })).status).toBe(200);
+    expect((await parent.req('POST', '/api/invites/vouch', { lookupId: k.lookupId, joinMac })).status).toBe(404);
+  });
+});
+
+describe('baby screens and guests', () => {
+  it('a baby screen sees only the guests that may watch it', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: one } = await pair(parent, familyId, 'baby', 'Nursery');
+    const { dev: two } = await pair(parent, familyId, 'baby', 'Living room');
+    const s = await share(parent, familyId, one);
+    expect(s.r.status).toBe(200);
+    const ids = async (c: Client) => (await c.req<MeResponse>('GET', '/api/me')).data.devices.map((d) => d.id);
+    expect(await ids(one)).toContain(s.guestId);
+    expect(await ids(two)).not.toContain(s.guestId);
+  });
+});
+
 describe('baby records', () => {
   it('logs, edits and deletes records, encrypted at rest', async () => {
     const { parent, familyId } = await newParent();
@@ -332,6 +397,15 @@ describe('baby records', () => {
     expect(start.status).toBe(200);
     expect((await parent.req('POST', '/api/entries', { babyId, at: Date.now(), end: null, data: { type: 'sleep' } })).status).toBe(409);
     expect((await parent.req('POST', '/api/entries/update', { id: start.data.entry.id, at: start.data.entry.at, end: Date.now(), data: { type: 'sleep' } })).status).toBe(200);
+    // One breastfeeding timer at a time, but bottles and diapers are moments, never timers.
+    const at = Date.now() - 30_000;
+    expect((await parent.req('POST', '/api/entries', { babyId, at, end: null, data: { type: 'feed', kind: 'breast', side: 'left' } })).status).toBe(200);
+    expect((await parent.req('POST', '/api/entries', { babyId, at, end: null, data: { type: 'feed', kind: 'breast', side: 'right' } })).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      const bottle = await parent.req('POST', '/api/entries', { babyId, at, end: null, data: { type: 'feed', kind: 'bottle', ml: 90, milk: 'formula' } });
+      expect(bottle.status).toBe(200);
+      expect(bottle.data.entry.end).toBe(at);
+    }
     // Bad records.
     expect((await parent.req('POST', '/api/entries', { babyId, at: Date.now(), end: null, data: { type: 'diaper', wet: false, dirty: false } })).status).toBe(400);
     expect((await parent.req('POST', '/api/entries', { babyId, at: Date.now(), end: null, data: { type: 'temp', celsius: 50 } })).status).toBe(400);
@@ -416,6 +490,10 @@ describe('storage security', () => {
     const parts = sealed.split('.');
     parts[2] = parts[2]!.slice(0, -2) + (parts[2]!.endsWith('A') ? 'BB' : 'AA');
     expect(() => v.open('entry:a', parts.join('.'))).toThrow();
+    // A shortened authentication tag is refused, so it can't be guessed.
+    const short = sealed.split('.');
+    short[3] = Buffer.from(short[3]!, 'base64url').subarray(0, 4).toString('base64url');
+    expect(() => v.open('entry:a', short.join('.'))).toThrow();
     expect(() => new Vault('short')).toThrow();
   });
 

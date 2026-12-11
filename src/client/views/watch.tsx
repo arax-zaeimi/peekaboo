@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ParentCall, type CallState } from '@/lib/call';
 import { clock, dateTime, digits, Rich, t as msg, timeOfDay, useT } from '@/i18n';
+import { useNow } from '@/lib/hooks';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -32,7 +33,10 @@ const alertText = (k: AlertKind) => {
 interface Photo { url: string; blob: Blob; at: Date }
 interface LogEntry { at: Date; kind: AlertKind; urgent: boolean }
 
-export function Watch({ session: s, babyId, approvals }: { session: Session; babyId: string; approvals: ReactNode }) {
+/** `guest`: a view-only shared view. No talking, camera, photos or changes to the baby screen. */
+export function Watch({ session: s, babyId, approvals, guest }: {
+  session: Session; babyId: string; approvals?: ReactNode; guest?: { endsAt: number; back?: ReactNode };
+}) {
   const t = useT();
   const baby = s.trustedPeer(babyId);
   const info = s.device(babyId);
@@ -62,7 +66,7 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
   thRef.current = th;
   const audioCtx = useRef<AudioContext | null>(null);
 
-  useEffect(() => { prefs.set('lastWatch', babyId); }, [babyId]);
+  useEffect(() => { if (!guest) prefs.set('lastWatch', babyId); }, [babyId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { prefs.set('thresholds', th); }, [th]);
 
   // ---------- alerts ----------
@@ -239,8 +243,11 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
     <div className="min-h-dvh">
       <header className="bg-background/85 sticky top-0 z-40 border-b backdrop-blur pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
-          <Button variant="ghost" size="sm" asChild><a href="#" onClick={() => prefs.set('lastWatch', undefined)}><ArrowLeftIcon className="flip-rtl" /> {t.watch.home}</a></Button>
-          <h1 className="min-w-0 flex-1 truncate text-center font-extrabold">{info.name}</h1>
+          {guest ? guest.back ?? <span className="w-16" /> : <Button variant="ghost" size="sm" asChild><a href="#monitor"><ArrowLeftIcon className="flip-rtl" /> {t.hub.nav.monitor}</a></Button>}
+          <div className="min-w-0 flex-1 text-center">
+            <h1 className="truncate font-extrabold">{info.name}</h1>
+            {guest && <GuestClock endsAt={guest.endsAt} />}
+          </div>
           <Badge variant={live ? 'success' : state === 'security' || state === 'offline' ? 'warning' : 'secondary'}>
             {live && <span className="live-dot bg-success size-1.5 rounded-full" />}{t.watch.states[state]}
           </Badge>
@@ -273,6 +280,7 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
             </div>
             <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-10 sm:gap-2 sm:p-3">
               <Tool on={!muted} onClick={() => setMuted((m) => !m)} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
+              {!guest && <>
               <Tool
                 on={talking} icon={<MicIcon />} label={talking ? t.watch.tools.talking : t.watch.tools.holdToTalk}
                 onPointerDown={(e) => { e.preventDefault(); talk(true); }}
@@ -280,6 +288,7 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
               />
               <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />
               <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />
+              </>}
               <Tool onClick={() => { videoBox.current?.requestFullscreen?.().catch(() => {}); }} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
           </div>
@@ -310,7 +319,8 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
         </section>
 
         <aside className="grid content-start gap-5">
-          <Card>
+          {guest && <p className="text-muted-foreground bg-card shadow-soft rounded-2xl border p-4 text-sm">{t.hub.guest.viewOnly}</p>}
+          {!guest && <Card>
             <CardHeader><CardTitle>{t.watch.screen}</CardTitle></CardHeader>
             <CardContent className="grid gap-5">
               <ToggleGroup type="single" value={st?.mode ?? ''} onValueChange={(v) => v && send({ type: 'mode', mode: v as Mode })} aria-label={t.baby.modeAria} disabled={!st}>
@@ -360,7 +370,7 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
                 <Slider min={0} max={1} step={0.05} value={[st?.volume ?? 0.5]} disabled={!st} onValueChange={(v) => send({ type: 'volume', value: v[0]! })} aria-label={t.watch.volume} />
               </div>
             </CardContent>
-          </Card>
+          </Card>}
 
           <Card>
             <CardHeader>
@@ -397,6 +407,12 @@ export function Watch({ session: s, babyId, approvals }: { session: Session; bab
       <PhotoDialog photo={viewing} name={info.name} onClose={() => setViewing(null)} />
     </div>
   );
+}
+
+function GuestClock({ endsAt }: { endsAt: number }) {
+  const t = useT();
+  const now = useNow(1000);
+  return <p className="text-muted-foreground tnum text-xs font-semibold">{t.hub.guest.endsIn(clock(Math.max(0, (endsAt - now) / 1000)))}</p>;
 }
 
 type Corner = 'tl' | 'tr' | 'bl' | 'br';

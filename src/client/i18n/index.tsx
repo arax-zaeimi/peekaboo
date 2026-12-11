@@ -102,7 +102,7 @@ export function dateTime(d: Date, lang: Lang = current): string {
 }
 
 export function shortDate(d: Date, lang: Lang = current): string {
-  return d.toLocaleDateString(locale(lang));
+  return d.toLocaleDateString(locale(lang), { dateStyle: 'medium' });
 }
 
 export function timeAgo(ts: number | null, lang: Lang = current): string {

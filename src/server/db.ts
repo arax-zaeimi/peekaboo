@@ -400,11 +400,21 @@ export class Store {
     });
   }
 
-  /** Devices that used this parent's invites and are still waiting for its approval. */
+  /** An existing parent device uses a same-family invite to ask the inviter for its endorsement. */
+  vouchInvite(lookupId: string, deviceId: string, familyId: string, joinMac: string): string | undefined {
+    return this.tx(() => {
+      const r = this.db.prepare('SELECT * FROM invites WHERE lookup_id = ?').get(lookupId) as InviteRow | undefined;
+      if (!r || r.claimed_by || r.expires_at <= Date.now() || r.family_id !== familyId || r.role !== 'parent') return undefined;
+      this.db.prepare('UPDATE invites SET claimed_by = ?, join_mac = ? WHERE lookup_id = ?').run(deviceId, joinMac, lookupId);
+      return r.inviter_id;
+    });
+  }
+
+  /** Devices that used this device's invites and still wait for its endorsement. */
   pendingClaims(inviterId: string): PendingClaim[] {
     const rows = this.db.prepare(`SELECT i.lookup_id, i.join_mac, d.id, d.pub, d.role, d.name FROM invites i
       JOIN devices d ON d.id = i.claimed_by
-      WHERE i.inviter_id = ? AND d.approved = 0`)
+      WHERE i.inviter_id = ? AND (d.approved = 0 OR NOT EXISTS (SELECT 1 FROM endorsements e WHERE e.device_id = d.id AND e.signer_id = i.inviter_id))`)
       .all(inviterId) as { lookup_id: string; join_mac: string; id: string; pub: string; role: Role; name: string }[];
     return rows.map((r) => ({ lookupId: r.lookup_id, joinMac: r.join_mac, device: { id: r.id, pub: r.pub, role: r.role, name: r.name } }));
   }

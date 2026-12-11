@@ -9,7 +9,13 @@ import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from
 import type { BabyCommand, BabyMessage, BabyStatus, PhotoChunk, Role, SignalData } from '../../shared/protocol.js';
 import type { Signaling } from './signaling.js';
 
-export interface Peer { id: string; pub: string; role: Role }
+/** `until`: for a guest, when its parent-signed permission ends (checked here, not just by the server). */
+export interface Peer { id: string; pub: string; role: Role; until?: number }
+
+/** May this peer watch a baby screen right now? Parents always; guests until their signed end time. */
+export function mayWatch(p: Peer | undefined, now = Date.now()): p is Peer {
+  return !!p && (p.role === 'parent' || (p.role === 'guest' && (p.until ?? 0) > now));
+}
 
 type Sdp = Extract<SignalData, { k: 'offer' | 'answer' }>;
 const MAX_CLOCK_SKEW = 10 * 60_000;
@@ -87,8 +93,13 @@ export class ParentCall {
     this.aSender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
     // A third media line, receive only: the baby screen's own picture. Older baby screens leave it unused.
     const screenTx = pc.addTransceiver('video', { direction: 'recvonly' });
-    await this.vSender.replaceTrack(this.cam?.getVideoTracks()[0] ?? null);
-    await this.aSender.replaceTrack(this.mic?.getAudioTracks()[0] ?? null);
+    try {
+      await this.vSender.replaceTrack(this.cam?.getVideoTracks()[0] ?? null);
+      await this.aSender.replaceTrack(this.mic?.getAudioTracks()[0] ?? null);
+    } catch (e) {
+      if (stale()) return; // closed while we were waiting
+      throw e;
+    }
     if (stale()) return;
 
     const dc = (this.dc = pc.createDataChannel('control', { ordered: true }));
@@ -275,6 +286,8 @@ async function limitScreen(sender: RTCRtpSender, track: MediaStreamTrack): Promi
 interface BabySession {
   pc: RTCPeerConnection;
   parentId: string;
+  /** A view-only guest: no commands, no voice or video into the room. */
+  guest: boolean;
   dc: RTCDataChannel | null;
   remote: MediaStream;
   ready: boolean;
@@ -287,12 +300,13 @@ export interface BabyHostEvents {
   remote(session: string, stream: MediaStream | null): void;
 }
 
-/** Answers calls from trusted parent devices. Several parents can watch at once. */
+/** Answers calls from trusted parent devices and live guests. Several can watch at once. */
 export class BabyHost {
   private sessions = new Map<string, BabySession>();
   private seen = new Set<string>();
   private chain: Promise<void> = Promise.resolve();
   private off: () => void;
+  private sweeper = 0;
 
   constructor(
     private me: DeviceKey,
@@ -307,11 +321,21 @@ export class BabyHost {
     this.off = sig.on((m) => {
       if (m.t === 'signal') this.chain = this.chain.then(() => this.onSignal(m.from, m.data)).catch((e) => console.warn('signal', e));
     });
+    // Ends calls whose permission ended: a guest's time ran out, or a device was removed.
+    this.sweeper = window.setInterval(() => this.sweep(), 5000);
+  }
+
+  sweep(now = Date.now()): void {
+    for (const [id, s] of [...this.sessions]) {
+      if (mayWatch(this.trusted(s.parentId), now)) continue;
+      this.sig.send(s.parentId, { k: 'hangup', session: id });
+      this.close(id);
+    }
   }
 
   private async onSignal(from: string, d: SignalData): Promise<void> {
     const parent = this.trusted(from);
-    if (!parent || parent.role !== 'parent') return; // only verified parents may call
+    if (!mayWatch(parent)) return; // only verified parents, and guests within their time, may call
     if (d.k === 'offer') return this.onOffer(parent, d);
     const s = this.sessions.get(d.session);
     if (!s || s.parentId !== from) return;
@@ -331,12 +355,18 @@ export class BabyHost {
     for (const [id, s] of this.sessions) if (s.parentId === parent.id) this.close(id);
 
     const pc = new RTCPeerConnection(await this.ice());
-    const s: BabySession = { pc, parentId: parent.id, dc: null, remote: new MediaStream(), ready: false, queue: [] };
+    const guest = parent.role === 'guest';
+    const s: BabySession = { pc, parentId: parent.id, guest, dc: null, remote: new MediaStream(), ready: false, queue: [] };
     this.sessions.set(d.session, s);
-    pc.ontrack = (e) => { s.remote.addTrack(e.track); this.ev.remote(d.session, s.remote); };
+    pc.ontrack = (e) => {
+      if (guest) { e.track.stop(); return; } // a guest only watches
+      s.remote.addTrack(e.track);
+      this.ev.remote(d.session, s.remote);
+    };
     pc.ondatachannel = (e) => {
       s.dc = e.channel;
       e.channel.onmessage = (m) => {
+        if (guest) return; // guests cannot change anything on the baby screen
         try { this.ev.command(JSON.parse(String(m.data)) as BabyCommand, d.session); } catch { /* ignore */ }
       };
     };
@@ -368,7 +398,7 @@ export class BabyHost {
     return this.watchingParents().length;
   }
 
-  /** Parent device ids with a live connection. */
+  /** Device ids (parents and guests) with a live connection. */
   watchingParents(): string[] {
     return [...new Set([...this.sessions.values()].filter((s) => s.pc.connectionState === 'connected').map((s) => s.parentId))];
   }
@@ -398,7 +428,9 @@ export class BabyHost {
 
   broadcast(status: BabyStatus): void {
     const text = JSON.stringify(status);
-    for (const s of this.sessions.values()) if (s.dc?.readyState === 'open') s.dc.send(text);
+    // Guests see the room's levels, not who else is watching.
+    const guestText = JSON.stringify({ ...status, watching: [], showingParentId: null });
+    for (const s of this.sessions.values()) if (s.dc?.readyState === 'open') s.dc.send(s.guest ? guestText : text);
   }
 
   private close(id: string): void {
@@ -418,6 +450,7 @@ export class BabyHost {
   }
 
   dispose(): void {
+    clearInterval(this.sweeper);
     this.closeAll();
     this.off();
   }

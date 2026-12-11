@@ -1,7 +1,7 @@
 // The family's baby records, family settings, sessions, and smart insights.
 // Only approved parent devices can read or change any of this; baby screens and guests never can.
 import { randomId } from '../shared/crypto.js';
-import { dayKey, type Entry, type EntryData } from '../shared/care.js';
+import { dayKey, isTimed, type Entry, type EntryData } from '../shared/care.js';
 import { AiError, babySummary } from './ai.js';
 import { HttpError, parse, DAY_MS, type Ctx, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
@@ -23,9 +23,9 @@ export function careRoutes(d: Deps): Routes {
 
   /** Only one sleep and one breastfeed timer can run per baby. */
   const runningTimer = (ctx: Ctx, babyId: string, data: EntryData, except?: string) => {
-    if (data.type !== 'sleep' && !(data.type === 'feed' && data.kind === 'breast')) return;
+    if (!isTimed(data)) return;
     const running = store.entries(fam(ctx), babyId, FAR, FAR, [data.type])
-      .find((e) => e.end === null && e.id !== except && (data.type === 'sleep' || (e.data.type === 'feed' && e.data.kind === 'breast')));
+      .find((e) => e.end === null && e.id !== except && isTimed(e.data));
     if (running) throw new HttpError(409, 'A timer for this is already running.');
   };
 
@@ -118,10 +118,11 @@ export function careRoutes(d: Deps): Routes {
       handler(ctx) {
         const b = parse(S.NewEntry, ctx.body);
         babyOf(ctx, b.babyId);
+        // Only timers may be left open; anything else ends when it starts, so "no end" always means "running".
+        if (!isTimed(b.data as EntryData)) b.end = b.at;
         if (b.end === null) runningTimer(ctx, b.babyId, b.data as EntryData);
         const now = Date.now();
         if (b.at > now + 5 * 60_000) throw new HttpError(400, 'That time is in the future.');
-        if (b.end === null && b.data.type !== 'sleep' && !(b.data.type === 'feed' && b.data.kind === 'breast')) b.end = null;
         const e: Entry = { id: randomId(16), babyId: b.babyId, at: b.at, end: b.end, data: b.data as EntryData, by: ctx.device!.name, updatedAt: now };
         store.saveEntry(fam(ctx), e, true);
         changed(ctx, b.babyId);
@@ -136,6 +137,7 @@ export function careRoutes(d: Deps): Routes {
         const old = store.entry(fam(ctx), b.id);
         if (!old) throw new HttpError(404, 'That record is gone. It may have been deleted on another phone.');
         if (old.data.type !== b.data.type) throw new HttpError(400, 'That request was not valid.');
+        if (!isTimed(b.data as EntryData)) b.end = b.at;
         if (b.end === null) runningTimer(ctx, old.babyId, b.data as EntryData, old.id);
         if (b.at > Date.now() + 5 * 60_000) throw new HttpError(400, 'That time is in the future.');
         const e: Entry = { ...old, at: b.at, end: b.end, data: b.data as EntryData, updatedAt: Date.now() };

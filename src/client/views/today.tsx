@@ -1,0 +1,242 @@
+// Today: what's happening now, one-tap logging, today's totals, the week, and the timeline.
+import { MoonIcon, PlusIcon, ShieldCheckIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ageOf, isTimed, sleepNeed, summarize, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
+import type { ServerFeatures } from '../../shared/protocol';
+import { ColumnChart } from '@/components/charts';
+import { Segmented, SectionTitle, Stat, TypeIcon, TYPE_DOT } from '@/components/kit';
+import { Button } from '@/components/ui/button';
+import { clock, digits, Rich, shortDate, timeOfDay, useLang, useT } from '@/i18n';
+import { useEntries, useSaveEntry } from '@/lib/care-store';
+import { useNow } from '@/lib/hooks';
+import type { Session } from '@/lib/session';
+import { cn } from '@/lib/utils';
+import { nextVisit, vaccinePlan } from '@/lib/vaccines';
+import { InsightCard } from './insights';
+import { describe, sideName, stopTimer, type SheetTarget } from './log';
+
+const DAY = 86_400_000;
+const startOfDay = (ts: number) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+export function Today({ s, baby, features, open, more }: { s: Session; baby: Baby; features: ServerFeatures; open: (t: SheetTarget) => void; more: () => void }) {
+  const t = useT();
+  const now = useNow(15_000);
+  const today = startOfDay(now);
+  // The window only moves at midnight, so it doesn't refetch every tick.
+  const from = today - 6 * DAY, to = today + 2 * DAY;
+  const { entries } = useEntries(baby.id, { from, to });
+  const { entries: given } = useEntries(baby.id, { all: ['vaccine'] });
+  const save = useSaveEntry();
+  const age = ageOf(baby.birthDate, now);
+
+  const list = entries ?? [];
+  const running = list.filter((e) => e.end === null && isTimed(e.data));
+  const runningSleep = running.find((e) => e.data.type === 'sleep');
+  const lastOf = (type: EntryType, pred: (e: Entry) => boolean = () => true) => list.filter((e) => e.data.type === type && pred(e)).sort((a, b) => b.at - a.at)[0];
+  const lastFeed = lastOf('feed');
+  const lastDiaper = lastOf('diaper');
+  const lastSleep = lastOf('sleep', (e) => e.end !== null);
+  const awakeSince = runningSleep ? null : lastSleep?.end ?? null;
+
+  const todays = list.filter((e) => e.at >= today).sort((a, b) => b.at - a.at);
+  const week = summarize(list, 7, now);
+  const sum = week[week.length - 1]!;
+  const ww = wakeWindow(age.months);
+  const plan = useMemo(() => vaccinePlan(baby, given ?? [], now), [baby, given, now]);
+  const visit = nextVisit(plan);
+
+  const toggleSleep = async () => {
+    if (runningSleep) await stopTimer(save, runningSleep);
+    else open({ type: 'sleep' });
+  };
+
+  return (
+    <div className="grid gap-6">
+      <header className="grid gap-1">
+        <p className="text-muted-foreground font-semibold">{t.hub.today.greeting(new Date(now).getHours())}</p>
+        <h1 className="text-[1.9rem] leading-tight font-extrabold tracking-tight">{baby.name}</h1>
+        <p className="text-muted-foreground">{age.days === 0 ? t.hub.today.bornToday : t.hub.today.born(ageText(t, age))}</p>
+      </header>
+
+      {running.map((e) => <TimerCard key={e.id} e={e} now={now} onStop={() => void stopTimer(save, e)} onEdit={() => open({ type: e.data.type, entry: e })} />)}
+
+      <section aria-label={t.hub.today.quick} className="grid grid-cols-4 gap-2">
+        <Quick type="feed" label={t.hub.types.feed!} onClick={() => open({ type: 'feed' })} />
+        <Quick type="sleep" label={runningSleep ? t.hub.today.stop : t.hub.types.sleep!} onClick={() => void toggleSleep()} active={!!runningSleep} />
+        <Quick type="diaper" label={t.hub.types.diaper!} onClick={() => open({ type: 'diaper' })} />
+        <button type="button" onClick={more}
+          className="bg-card shadow-soft focus-visible:ring-ring/50 flex flex-col items-center gap-2 rounded-2xl border px-1 py-3.5 text-sm font-bold transition-all outline-none hover:-translate-y-0.5 focus-visible:ring-[3px]">
+          <span className="bg-primary text-primary-foreground grid size-10 place-items-center rounded-xl"><PlusIcon className="size-5" /></span>
+          {t.hub.today.more}
+        </button>
+      </section>
+
+      <section className="grid grid-cols-3 gap-2">
+        <Since label={t.hub.today.lastFeed} at={lastFeed?.at ?? null} now={now} detail={lastFeed ? describe(lastFeed, t) : undefined} tone="feed" />
+        <Since
+          label={runningSleep ? t.hub.today.asleep : t.hub.today.awake}
+          at={runningSleep ? runningSleep.at : awakeSince} now={now} raw tone="sleep"
+        />
+        <Since label={t.hub.today.lastDiaper} at={lastDiaper?.at ?? null} now={now} detail={lastDiaper ? describe(lastDiaper, t) : undefined} tone="diaper" />
+      </section>
+
+      {!runningSleep && awakeSince && age.months < 24 && (
+        <div className="bg-sleep/8 border-sleep/20 flex items-start gap-3 rounded-2xl border p-4">
+          <span className="bg-sleep/15 text-sleep grid size-10 shrink-0 place-items-center rounded-xl"><MoonIcon className="size-5" /></span>
+          <div className="grid gap-0.5">
+            <p><Rich text={t.hub.today.napHint(timeOfDay(new Date(awakeSince + ww.min * 60_000)) + '–' + timeOfDay(new Date(awakeSince + ww.max * 60_000)))} /></p>
+            <p className="text-muted-foreground text-sm">{now > awakeSince + ww.min * 60_000 ? t.hub.today.napDue : t.hub.today.napWhy(ww.min, ww.max)}</p>
+          </div>
+        </div>
+      )}
+
+      {visit && (visit.status === 'due' || visit.status === 'overdue' || visit.date.getTime() - now < 21 * DAY) && (
+        <a href="#health" className={cn('flex items-center gap-3 rounded-2xl border p-4 transition-colors', visit.status === 'overdue' ? 'border-health/40 bg-health/8' : 'bg-card shadow-soft hover:bg-accent')}>
+          <span className="bg-health/12 text-health grid size-10 shrink-0 place-items-center rounded-xl"><SyringeIcon className="size-5" /></span>
+          <span className="flex-1">
+            <span className="block font-bold">{visit.status === 'upcoming' ? t.hub.today.vaccineDue(shortDate(visit.date)) : t.hub.today.vaccineOverdue}</span>
+            <span className="text-muted-foreground text-sm">{t.hub.health.at(visit.months)}</span>
+          </span>
+          <span className="text-primary text-sm font-bold">{t.hub.today.vaccineOpen}</span>
+        </a>
+      )}
+
+      <InsightCard s={s} baby={baby} features={features} compact />
+
+      <section className="grid gap-3">
+        <SectionTitle>{t.hub.today.totals}</SectionTitle>
+        <div className="grid grid-cols-3 gap-2">
+          <Stat tone="feed" label={t.hub.today.feeds} value={digits(sum.feeds)} sub={sum.bottleMl ? t.hub.today.bottle(sum.bottleMl) : undefined} />
+          <Stat tone="sleep" label={t.hub.today.sleep} value={digits(t.hub.dur(sum.sleepMin))} />
+          <Stat tone="diaper" label={t.hub.today.diapers} value={digits(sum.wet + sum.dirty - countBoth(todays))} sub={t.hub.today.wetDirty(sum.wet, sum.dirty)} />
+        </div>
+      </section>
+
+      <WeekCard week={week} months={age.months} />
+
+      <section className="grid gap-3">
+        <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => open({ type: 'note' })}><PlusIcon /> {t.hub.types.note}</Button>}>{t.hub.today.timeline}</SectionTitle>
+        {entries === null ? <Skeleton /> : todays.length ? (
+          <ol className="bg-card shadow-soft divide-y rounded-2xl border">
+            {todays.map((e) => <TimelineRow key={e.id} e={e} onClick={() => open({ type: e.data.type, entry: e })} />)}
+          </ol>
+        ) : <p className="bg-card text-muted-foreground shadow-soft rounded-2xl border p-5 text-center">{t.hub.today.empty}</p>}
+      </section>
+
+      <p className="text-muted-foreground flex items-center justify-center gap-2 text-xs"><ShieldCheckIcon className="size-4" /> {t.hub.auth.privacy}</p>
+    </div>
+  );
+}
+
+/** A diaper that's both wet and dirty counts once. */
+function countBoth(entries: Entry[]): number {
+  return entries.filter((e) => e.data.type === 'diaper' && e.data.wet && e.data.dirty).length;
+}
+
+function ageText(t: ReturnType<typeof useT>, a: ReturnType<typeof ageOf>): string {
+  if (a.months === 0) return a.weeks ? `${digits(a.weeks)} ${t.dir === 'rtl' ? 'هفته' : a.weeks === 1 ? 'week' : 'weeks'}` : `${digits(a.days)} ${t.dir === 'rtl' ? 'روز' : a.days === 1 ? 'day' : 'days'}`;
+  return t.age(a.months);
+}
+
+function Quick({ type, label, onClick, active }: { type: EntryType; label: string; onClick: () => void; active?: boolean }) {
+  return (
+    <button type="button" onClick={onClick}
+      className={cn('bg-card shadow-soft focus-visible:ring-ring/50 flex flex-col items-center gap-2 rounded-2xl border px-1 py-3.5 text-sm font-bold transition-all outline-none hover:-translate-y-0.5 focus-visible:ring-[3px] active:translate-y-0',
+        active && 'border-sleep bg-sleep/10')}>
+      {active ? <span className="bg-sleep grid size-10 place-items-center rounded-xl text-white"><SquareIcon className="size-4 fill-current" /></span> : <TypeIcon type={type} />}
+      {label}
+    </button>
+  );
+}
+
+function Since({ label, at, now, detail, raw, tone }: { label: string; at: number | null; now: number; detail?: string; raw?: boolean; tone: EntryType }) {
+  const t = useT();
+  const mins = at ? Math.max(0, Math.round((now - at) / 60_000)) : 0;
+  return (
+    <div className="bg-card shadow-soft flex min-w-0 flex-col gap-1 rounded-2xl border p-3.5">
+      <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold"><span className={cn('size-1.5 rounded-full', TYPE_DOT[tone])} />{label}</span>
+      <span className="tnum truncate text-lg font-extrabold tracking-tight">{at ? digits(raw ? t.hub.dur(mins) : t.hub.today.ago(t.hub.dur(mins))) : t.hub.today.noneYet}</span>
+      {detail && <span className="text-muted-foreground truncate text-xs">{detail}</span>}
+    </div>
+  );
+}
+
+function TimerCard({ e, now, onStop, onEdit }: { e: Entry; now: number; onStop: () => void; onEdit: () => void }) {
+  const t = useT();
+  const tick = useNow(1000);
+  const sleep = e.data.type === 'sleep';
+  const secs = Math.max(0, (Math.max(now, tick) - e.at) / 1000);
+  return (
+    <section className={cn('rise flex items-center gap-4 rounded-2xl p-4 text-white shadow-lg', sleep ? 'bg-[oklch(0.42_0.14_285)]' : 'bg-[oklch(0.6_0.15_50)]')}>
+      <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15">{sleep ? <MoonIcon className="size-5" /> : <SunIcon className="size-5" />}</span>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-white/80">
+            {sleep ? t.hub.today.sleepingNow : e.data.type === 'feed' && e.data.kind === 'breast' ? t.hub.today.feedingNow(sideName(t, e.data.side)) : describe(e, t)}
+          </span>
+          <span className="tnum block text-3xl font-extrabold tracking-tight">{clock(secs)}</span>
+        </span>
+      </button>
+      <Button onClick={onStop} size="lg" className="bg-white text-[oklch(0.3_0.05_280)] hover:bg-white/90"><SquareIcon className="size-4 fill-current" /> {t.hub.today.stop}</Button>
+    </section>
+  );
+}
+
+type Metric = 'sleep' | 'feeds' | 'diapers';
+
+function WeekCard({ week, months }: { week: ReturnType<typeof summarize>; months: number }) {
+  const t = useT();
+  const lang = useLang();
+  const [metric, setMetric] = useState<Metric>('sleep');
+  const need = sleepNeed(months);
+  const label = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'narrow' });
+  const full = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+  const data = week.map((d) => {
+    const v = metric === 'sleep' ? Math.round(d.sleepMin / 6) / 10 : metric === 'feeds' ? d.feeds : d.wet + d.dirty;
+    const shown = metric === 'sleep' ? t.hub.dur(d.sleepMin) : digits(v);
+    return { key: d.day, label: label(d.day), value: v, tip: `${full(d.day)}: ${digits(shown)}` };
+  });
+  const color = metric === 'sleep' ? 'fill-sleep' : metric === 'feeds' ? 'fill-feed' : 'fill-diaper';
+  const title = metric === 'sleep' ? t.hub.today.weekSleep : metric === 'feeds' ? t.hub.today.weekFeeds : t.hub.today.weekDiapers;
+  return (
+    <section className="bg-card shadow-soft grid gap-4 rounded-2xl border p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold tracking-tight">{t.hub.today.week}</h2>
+        <Segmented label={t.hub.today.week} value={metric} onChange={setMetric} className="w-full sm:w-auto" options={[
+          { value: 'sleep', label: t.hub.today.sleep }, { value: 'feeds', label: t.hub.today.feeds }, { value: 'diapers', label: t.hub.today.diapers },
+        ]} />
+      </div>
+      <ColumnChart
+        key={metric} data={data} color={color} title={title}
+        band={metric === 'sleep' ? need : undefined}
+        format={(v) => digits(metric === 'sleep' ? `${v}` : String(Math.round(v)))}
+      />
+      <p className="text-muted-foreground text-xs">{metric === 'sleep' ? t.hub.today.sleepRange(need.min, need.max) : title}</p>
+    </section>
+  );
+}
+
+function TimelineRow({ e, onClick }: { e: Entry; onClick: () => void }) {
+  const t = useT();
+  const mins = e.end ? Math.round((e.end - e.at) / 60_000) : null;
+  return (
+    <li>
+      <button type="button" onClick={onClick} className="hover:bg-accent/60 flex w-full items-center gap-3 px-4 py-3 text-start transition-colors first:rounded-t-2xl last:rounded-b-2xl">
+        <TypeIcon type={e.data.type} size="sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{describe(e, t)}</span>
+          <span className="text-muted-foreground block truncate text-xs">
+            {mins !== null && isTimed(e.data) ? `${digits(t.hub.dur(mins))} · ` : ''}
+            {e.by ? t.hub.log.by(e.by) : ''}
+          </span>
+        </span>
+        <span className="text-muted-foreground tnum text-sm font-semibold">{timeOfDay(new Date(e.at))}</span>
+      </button>
+    </li>
+  );
+}
+
+function Skeleton() {
+  return <div className="bg-muted h-40 animate-pulse rounded-2xl" />;
+}
+

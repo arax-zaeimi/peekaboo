@@ -125,9 +125,10 @@ export function accountRoutes(d: Deps): Routes {
         if (a.locked_until && a.locked_until > Date.now()) throw new HttpError(429, LOCKED);
         const weak = passwordProblem(b.password, b.email);
         if (weak) throw new HttpError(400, WEAK[weak]!);
-        // A recovery code replaces both the password and the two-step app, and is then used up.
+        // A recovery code replaces the password and the two-step app, unlinks Google (in case someone
+        // else linked theirs), and is then used up.
         const recoveryCode = newRecoveryCode();
-        store.updateAccount(a.id, { password_hash: await hashPassword(b.password), totp: null, recovery_hash: hashRecoveryCode(recoveryCode) });
+        store.updateAccount(a.id, { password_hash: await hashPassword(b.password), totp: null, google_sub: null, recovery_hash: hashRecoveryCode(recoveryCode) });
         store.clearFailures(a.id);
         signOutAccount(a.id);
         setTicketCookie(ctx.req, ctx.res, cfg, tickets.issue(a.id, false));

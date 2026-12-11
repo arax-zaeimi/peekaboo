@@ -21,6 +21,7 @@ import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
+import { mayWatch } from '@/lib/call';
 import { clock, errorText } from '@/lib/device';
 import { useNow, useSession } from '@/lib/hooks';
 import { adoptionCode, approveClaim, cancelInvite, createInvite, forgetDevice, joinFamily, openInvite, reviewClaims } from '@/lib/identity';
@@ -75,7 +76,7 @@ function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: 
 
   // Until Start is tapped there is no camera: tell a calling parent, so they see a clear message.
   useEffect(() => s.sig.on((m) => {
-    if (m.t === 'signal' && m.data.k === 'offer' && s.trustedPeer(m.from)?.role === 'parent') {
+    if (m.t === 'signal' && m.data.k === 'offer' && mayWatch(s.trustedPeer(m.from))) {
       s.sig.send(m.from, { k: 'busy', session: m.data.session, reason: 'not-started' });
     }
   }), [s]);

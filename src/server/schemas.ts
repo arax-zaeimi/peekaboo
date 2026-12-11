@@ -29,6 +29,8 @@ export const AdoptOffer = z.object({ lookupId: LookupId }).strict();
 export const OpenInvite = z.object({ lookupId: LookupId }).strict();
 
 export const ClaimInvite = z.object({ lookupId: LookupId, pub: PubKey, name: Name, joinMac: Mac }).strict();
+/** A signed-in parent device proves it holds a baby screen's code, so the baby screen can endorse it. */
+export const Vouch = z.object({ lookupId: LookupId, joinMac: Mac }).strict();
 
 export const Endorse = z.object({ deviceId: DeviceId, sig: Sig }).strict();
 

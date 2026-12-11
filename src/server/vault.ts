@@ -28,9 +28,11 @@ export class Vault {
   open<T>(context: string, sealed: string): T {
     const [v, iv, body, tag] = sealed.split('.');
     if (v !== VERSION || !iv || body === undefined || !tag) throw new Error('Unreadable record');
-    const d = crypto.createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'));
+    const t = Buffer.from(tag, 'base64url');
+    if (t.length !== 16) throw new Error('Unreadable record'); // a short GCM tag would be guessable
+    const d = crypto.createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'), { authTagLength: 16 });
     d.setAAD(Buffer.from(context));
-    d.setAuthTag(Buffer.from(tag, 'base64url'));
+    d.setAuthTag(t);
     const text = Buffer.concat([d.update(Buffer.from(body, 'base64url')), d.final()]).toString('utf8');
     return JSON.parse(text) as T;
   }

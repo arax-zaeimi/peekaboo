@@ -58,9 +58,12 @@ export function createApp(deps: Deps) {
       return { device, devices: all.filter((x) => x.id === dv.id || babies.has(x.id)).map((x) => ({ ...x, accountName: null, agent: null })), account: null, settings: null };
     }
     const parent = dv.role === 'parent' && dv.approved === 1;
+    // A baby screen sees only the guests whose link includes it, so it can check their permission itself.
+    const shares = dv.role === 'baby' ? store.familyShares(dv.family_id) : [];
+    const sharedWith = (guestId: string) => new Set(shares.find((x) => x.deviceId === guestId)?.babyIds ?? []);
     return {
       device,
-      devices: dv.role === 'parent' ? all : all.filter((x) => x.role !== 'guest').map((x) => ({ ...x, accountName: null, agent: null })),
+      devices: dv.role === 'parent' ? all : all.filter((x) => x.role !== 'guest' || sharedWith(x.id).has(dv.id)).map((x) => ({ ...x, accountName: null, agent: null })),
       account: parent ? accountInfo(deps, dv.account_id) : null,
       settings: parent ? store.settings(dv.family_id) : null,
     };
@@ -149,6 +152,20 @@ export function createApp(deps: Deps) {
         hub.notifyDevice(r.inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
         hub.notifyFamily(r.familyId, { t: 'devices-changed' });
         return { id, familyId: r.familyId, role: r.role };
+      },
+    },
+
+    'POST /api/invites/vouch': {
+      auth: 'device',
+      handler(ctx) {
+        if (!limits.invite.take(ctx.ip)) throw new HttpError(429, 'Too many attempts. Please wait 10 minutes.');
+        const b = parse(S.Vouch, ctx.body);
+        const dv = ctx.device!;
+        if (dv.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
+        const inviterId = store.vouchInvite(b.lookupId, dv.id, dv.family_id, b.joinMac);
+        if (!inviterId) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
+        hub.notifyDevice(inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
+        return { ok: true };
       },
     },
 
