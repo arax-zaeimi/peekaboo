@@ -36,11 +36,9 @@ const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null
 
 async function start(): Promise<Boot> {
   // A guest link carries its secret in the #fragment, which browsers never send to the server.
-  if (location.pathname === '/guest') {
-    const d = location.hash.slice(1);
-    history.replaceState(null, '', '/guest'); // keep the secret out of the address bar and history
-    return { k: 'guest', d };
-  }
+  // It stays in the address bar, so reloading or "Open in browser" from a chat app still works;
+  // the link is already in the guest's messages, and it ends at its time or when revoked.
+  if (location.pathname === '/guest') return { k: 'guest', d: location.hash.slice(1) };
   // Invite links carry the code in the #fragment too.
   const pairing = location.pathname === '/pair' || location.pathname === '/join';
   const code = pairing ? location.hash.slice(1) : undefined;

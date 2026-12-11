@@ -1,5 +1,5 @@
 // A shared live view: someone without an account watches until the link ends or is revoked.
-// The link's secret stays in this tab only (sessionStorage), so a reload keeps working.
+// The link's secret stays in the address bar and in this tab (sessionStorage), so a reload keeps working.
 import { ArrowLeftIcon, ClockIcon, Link2OffIcon, TabletIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 import { errorText } from '@/lib/device';
-import { useHash, useNow, useSession } from '@/lib/hooks';
+import { useNow, useSession } from '@/lib/hooks';
 import { openGuestLink } from '@/lib/identity';
 import { Session } from '@/lib/session';
 import { Watch } from './watch';
@@ -83,15 +83,15 @@ function Notice({ icon, title, body, home }: { icon: React.ReactNode; title: str
 function GuestView({ session, label, endsAt, onEnd }: { session: Session; label: string; endsAt: number; onEnd: () => void }) {
   const t = useT();
   const s = useSession(session);
-  const hash = useHash();
+  const [picked, setPicked] = useState<string | null>(null); // not in the #fragment, which holds the link's secret
   const now = useNow(1000);
   useEffect(() => { if (now >= endsAt) onEnd(); }, [now, endsAt, onEnd]);
   const screens = s.devices.filter((x) => x.role === 'baby' && x.trusted);
-  const chosen = screens.find((x) => x.id === hash) ?? (screens.length === 1 ? screens[0] : undefined);
+  const chosen = screens.find((x) => x.id === picked) ?? (screens.length === 1 ? screens[0] : undefined);
 
   if (chosen) {
     const back = screens.length > 1
-      ? <Button variant="ghost" size="sm" asChild><a href="#"><ArrowLeftIcon className="flip-rtl" /></a></Button>
+      ? <Button variant="ghost" size="sm" onClick={() => setPicked(null)} aria-label={t.common.back}><ArrowLeftIcon className="flip-rtl" /></Button>
       : undefined;
     return <Watch key={chosen.id} session={s} babyId={chosen.id} guest={{ endsAt, back }} />;
   }
@@ -106,11 +106,11 @@ function GuestView({ session, label, endsAt, onEnd }: { session: Session; label:
         {screens.map((x) => {
           const on = s.online.has(x.id);
           return (
-            <a key={x.id} href={`#${x.id}`} className="bg-card shadow-soft flex items-center gap-3 rounded-2xl border p-4 hover:bg-accent">
+            <button key={x.id} type="button" onClick={() => setPicked(x.id)} className="bg-card shadow-soft flex w-full items-center gap-3 rounded-2xl border p-4 text-start hover:bg-accent">
               <TabletIcon className="size-5" />
               <span className="flex-1 font-bold">{x.name}</span>
               <span className={on ? 'bg-success size-2.5 rounded-full' : 'bg-muted-foreground/40 size-2.5 rounded-full'} />
-            </a>
+            </button>
           );
         })}
         {!screens.length && <p className="text-muted-foreground">{t.hub.guest.off}</p>}

@@ -7,7 +7,7 @@
 // Trusted public keys are pinned locally. The server is only a messenger:
 // it can drop or delay messages but cannot make a device trust a new key.
 import {
-  generateDeviceKey, importGuestKey, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
+  generateDeviceKey, guestSecretFrom, importGuestKey, guestFragment, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
 } from '../../shared/crypto.js';
 import type { DeviceInfo, GuestOpenResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
 import { api } from './api.js';
@@ -239,14 +239,15 @@ export async function createGuestLink(identity: Identity, familyId: string, devi
   if (me) roster.push({ id: me.id, pub: me.pub, role: 'parent' });
   const rosterMac = await mac(macKey, statements.roster(familyId, 'guest', roster));
   const r = await api.createShare({ lookupId, pub: key.pub, sig, label, minutes, expiresAt, roster, rosterMac });
-  return { url: `${location.origin}/guest#${d}`, deviceId: r.deviceId, expiresAt: r.expiresAt };
+  return { url: `${location.origin}/guest#${guestFragment(d)}`, deviceId: r.deviceId, expiresAt: r.expiresAt };
 }
 
 export interface OpenedGuest { identity: Identity; info: GuestOpenResponse }
 
 /** Opens a guest link: checks the roster against the link's secret and rebuilds the guest key. */
-export async function openGuestLink(d: string): Promise<OpenedGuest> {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(d)) throw new TamperedInviteError('This link is not complete. Ask the parents to send it again.');
+export async function openGuestLink(fragment: string): Promise<OpenedGuest> {
+  const d = guestSecretFrom(fragment);
+  if (!d) throw new TamperedInviteError('This link is not complete. Ask the parents to send it again.');
   const { lookupId, macKey } = await inviteKeys('guest/' + d);
   const info = await api.openGuest(lookupId);
   const ok = await macVerify(macKey, statements.roster(info.familyId, 'guest', info.roster), info.rosterMac);
