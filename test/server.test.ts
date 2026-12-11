@@ -1,88 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
-import type { AddressInfo } from 'node:net';
+import { describe, expect, it } from 'vitest';
 import {
-  generateDeviceKey, inviteKeys, mac, macVerify, newInviteCode, sign, statements, verify, type DeviceKey,
+  generateDeviceKey, inviteKeys, mac, macVerify, newInviteCode, sign, statements, verify,
 } from '../src/shared/crypto.js';
-import type { MeResponse, OpenInviteResponse, PendingClaim, ServerMessage } from '../src/shared/protocol.js';
-import { startServer, type Running } from '../src/server/index.js';
+import type { MeResponse, OpenInviteResponse } from '../src/shared/protocol.js';
+import { Client, base, newFamily, pair, useServer } from './helpers.js';
 
-let srv: Running;
-let base: string;
-
-beforeAll(async () => {
-  srv = await startServer({
-    port: 0, host: '127.0.0.1', dataDir: 'test-data-unused',
-    turnUrls: ['turn:turn.example.com:3478'], turnSecret: 'x'.repeat(40), stunUrls: [],
-    limits: { family: 1000, invite: 1000, api: 10000 },
-  }, ':memory:');
-  base = `http://127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
-});
-afterAll(async () => { await srv.close(); });
-
-class Client {
-  cookie = '';
-  key!: DeviceKey;
-  async init() { this.key = await generateDeviceKey(); return this; }
-  async req<T = any>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; data: T }> {
-    const r = await fetch(base + path, {
-      method,
-      headers: { origin: base, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(this.cookie ? { cookie: this.cookie } : {}), ...headers },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    const set = r.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0]!;
-    return { status: r.status, data: (await r.json().catch(() => ({}))) as T };
-  }
-  ws(origin = base): Promise<{ ws: WebSocket; inbox: ServerMessage[]; next: (t: string) => Promise<ServerMessage> }> {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(base.replace('http', 'ws') + '/ws', { headers: { origin, cookie: this.cookie } });
-      const inbox: ServerMessage[] = [];
-      const waiters: [string, (m: ServerMessage) => void][] = [];
-      ws.on('message', (d) => {
-        const m = JSON.parse(d.toString()) as ServerMessage;
-        inbox.push(m);
-        const i = waiters.findIndex(([t]) => t === m.t);
-        if (i >= 0) waiters.splice(i, 1)[0]![1](m);
-      });
-      const next = (t: string) => new Promise<ServerMessage>((res) => waiters.push([t, res]));
-      ws.on('open', () => resolve({ ws, inbox, next }));
-      ws.on('unexpected-response', (_req, res) => reject(new Error(String(res.statusCode))));
-      ws.on('error', reject);
-    });
-  }
-}
-
-async function newFamily(name = 'Parent phone', role: 'parent' | 'baby' = 'parent') {
-  const p = await new Client().init();
-  const r = await p.req('POST', '/api/family', { pub: p.key.pub, name, role });
-  expect(r.status).toBe(200);
-  return { parent: p, familyId: r.data.familyId as string };
-}
-
-/** Runs the whole invite flow the way the browser does. `parent` is the inviting device. */
-async function pair(parent: Client, familyId: string, role: 'baby' | 'parent', name = 'Living room tablet', inviterRole: 'parent' | 'baby' = 'parent', code = newInviteCode()) {
-  const { lookupId, macKey } = await inviteKeys(code);
-  const roster = [{ id: parent.key.id, pub: parent.key.pub, role: inviterRole }];
-  const rosterMac = await mac(macKey, statements.roster(familyId, role, roster));
-  expect((await parent.req('POST', '/api/invites', { lookupId, role, roster, rosterMac })).status).toBe(200);
-
-  const dev = await new Client().init();
-  const theirKeys = await inviteKeys(code);
-  const open = await dev.req<OpenInviteResponse>('POST', '/api/invites/open', { lookupId: theirKeys.lookupId });
-  expect(open.status).toBe(200);
-  expect(await macVerify(theirKeys.macKey, statements.roster(open.data.familyId, open.data.role, open.data.roster), open.data.rosterMac)).toBe(true);
-  const joinMac = await mac(theirKeys.macKey, statements.join(lookupId, dev.key.id, dev.key.pub, role));
-  const claim = await dev.req('POST', '/api/invites/claim', { lookupId, pub: dev.key.pub, name, joinMac });
-  expect(claim.status).toBe(200);
-
-  const pending = await parent.req<{ claims: PendingClaim[] }>('GET', '/api/invites/pending');
-  const c = pending.data.claims.find((x) => x.device.id === dev.key.id)!;
-  expect(await macVerify(macKey, statements.join(c.lookupId, c.device.id, c.device.pub, c.device.role), c.joinMac)).toBe(true);
-  const sig = await sign(parent.key.privateKey, statements.endorse(familyId, c.device.id, c.device.pub, c.device.role));
-  expect((await parent.req('POST', '/api/endorse', { deviceId: c.device.id, sig })).status).toBe(200);
-  return { dev, code, lookupId };
-}
+useServer();
 
 describe('pairing', () => {
   it('pairs a baby screen end to end, with keys the server cannot swap', async () => {
@@ -281,7 +204,7 @@ describe('access control', () => {
     const c = await new Client().init();
     const r = await fetch(base + '/api/family', {
       method: 'POST', headers: { origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ pub: c.key.pub, name: 'Phone' }),
+      body: JSON.stringify({ pub: c.key.pub, name: 'Tablet', role: 'baby' }),
     });
     const cookie = r.headers.get('set-cookie')!;
     expect(cookie).toContain('HttpOnly');

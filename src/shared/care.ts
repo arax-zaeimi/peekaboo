@@ -1,0 +1,205 @@
+// Baby records shared by the server and the browser: shapes, ages and growth maths.
+import { WHO, type Lms } from './who.js';
+
+export type Sex = 'girl' | 'boy';
+export const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'] as const;
+export type Province = (typeof PROVINCES)[number];
+
+export interface BabyProfile {
+  name: string;
+  /** YYYY-MM-DD */
+  birthDate: string;
+  /** Used only for growth charts (the WHO standards differ for girls and boys). */
+  sex: Sex | null;
+  /** For the vaccine schedule. */
+  province: Province | null;
+}
+
+export interface Baby extends BabyProfile { id: string; createdAt: number }
+
+export type FeedKind = 'breast' | 'bottle' | 'solids';
+export type Side = 'left' | 'right' | 'both';
+
+/** One record in the log. `at` is when it happened (or started); `end` is set for things with a duration. */
+export type EntryData =
+  | { type: 'feed'; kind: 'breast'; side: Side; note?: string }
+  | { type: 'feed'; kind: 'bottle'; ml: number; milk: 'breast' | 'formula'; note?: string }
+  | { type: 'feed'; kind: 'solids'; food?: string; note?: string }
+  | { type: 'pump'; ml: number; note?: string }
+  | { type: 'sleep'; note?: string }
+  | { type: 'diaper'; wet: boolean; dirty: boolean; note?: string }
+  | { type: 'growth'; weightKg?: number; lengthCm?: number; headCm?: number; note?: string }
+  | { type: 'temp'; celsius: number; note?: string }
+  | { type: 'med'; name: string; dose?: string; note?: string }
+  | { type: 'milestone'; key: string; note?: string }
+  | { type: 'vaccine'; key: string; note?: string }
+  | { type: 'note'; text: string };
+
+export type EntryType = EntryData['type'];
+export const ENTRY_TYPES: readonly EntryType[] = ['feed', 'pump', 'sleep', 'diaper', 'growth', 'temp', 'med', 'milestone', 'vaccine', 'note'];
+
+export interface Entry {
+  id: string;
+  babyId: string;
+  at: number;
+  /** For sleep and breastfeeding: null while it is still going (a running timer). */
+  end: number | null;
+  data: EntryData;
+  /** Name of the device that logged it. */
+  by: string | null;
+  updatedAt: number;
+}
+
+export interface Insight {
+  /** What is happening around now, in 2–4 short points. */
+  now: string[];
+  /** What to expect in the next few weeks. */
+  next: string[];
+  /** Gentle observations from the last week's records (may be empty). */
+  patterns: string[];
+  /** When to call a doctor or Health Link 811. */
+  watch: string[];
+  createdAt: number;
+  provider: string;
+  lang?: 'en' | 'fa';
+}
+
+// ---------- ages ----------
+const DAY = 86_400_000;
+
+export function parseDate(d: string): Date {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y!, (m ?? 1) - 1, day ?? 1);
+}
+
+/** Age in days, months (calendar), and the remainder, at `now`. */
+export function ageOf(birthDate: string, now = Date.now()): { days: number; weeks: number; months: number; monthDays: number; exactMonths: number } {
+  const b = parseDate(birthDate);
+  const n = new Date(now);
+  const days = Math.max(0, Math.floor((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - b.getTime()) / DAY));
+  let months = (n.getFullYear() - b.getFullYear()) * 12 + (n.getMonth() - b.getMonth());
+  if (n.getDate() < b.getDate()) months--;
+  months = Math.max(0, months);
+  const anchor = new Date(b.getFullYear(), b.getMonth() + months, b.getDate());
+  const monthDays = Math.max(0, Math.floor((n.getTime() - anchor.getTime()) / DAY));
+  return { days, weeks: Math.floor(days / 7), months, monthDays, exactMonths: days / 30.4375 };
+}
+
+/** The date a baby reaches `months` months old (for due dates). */
+export function dateAtMonths(birthDate: string, months: number): Date {
+  const b = parseDate(birthDate);
+  const whole = Math.floor(months);
+  const d = new Date(b.getFullYear(), b.getMonth() + whole, b.getDate());
+  return new Date(d.getTime() + Math.round((months - whole) * 30.4375) * DAY);
+}
+
+// ---------- growth (WHO LMS method) ----------
+export type GrowthMeasure = 'weight' | 'length' | 'head';
+export const GROWTH_MAX_MONTHS = 24;
+
+function lmsAt(measure: GrowthMeasure, sex: Sex, months: number): Lms | null {
+  if (months < 0 || months > GROWTH_MAX_MONTHS) return null;
+  const table = WHO[measure][sex];
+  const i = Math.min(Math.floor(months), GROWTH_MAX_MONTHS - 1);
+  const f = months - i;
+  const a = table[i]!, b = table[i + 1]!;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+/** Standard normal cumulative distribution (Abramowitz–Stegun 7.1.26, error < 1.5e-7). */
+export function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/** Percentile (0–100) of a measurement for a baby's sex and age, or null outside 0–24 months. */
+export function percentile(measure: GrowthMeasure, sex: Sex, months: number, value: number): number | null {
+  const lms = lmsAt(measure, sex, months);
+  if (!lms || !(value > 0)) return null;
+  const [l, m, s] = lms;
+  const z = Math.abs(l) < 1e-6 ? Math.log(value / m) / s : (Math.pow(value / m, l) - 1) / (l * s);
+  return Math.round(normalCdf(z) * 1000) / 10;
+}
+
+/** The measurement at a given z-score (for drawing percentile curves). */
+export function valueAtZ(measure: GrowthMeasure, sex: Sex, months: number, z: number): number | null {
+  const lms = lmsAt(measure, sex, months);
+  if (!lms) return null;
+  const [l, m, s] = lms;
+  return Math.abs(l) < 1e-6 ? m * Math.exp(s * z) : m * Math.pow(1 + l * s * z, 1 / l);
+}
+
+/** z-scores of the curves drawn on growth charts: 3rd, 15th, 50th, 85th and 97th percentiles. */
+export const CHART_CURVES = [
+  { p: 3, z: -1.881 },
+  { p: 15, z: -1.036 },
+  { p: 50, z: 0 },
+  { p: 85, z: 1.036 },
+  { p: 97, z: 1.881 },
+] as const;
+
+// ---------- sleep and wake windows ----------
+/**
+ * Typical awake time between sleeps by age, in minutes (a common guide used by
+ * paediatric sleep resources; every baby differs). Used for the gentle "next nap" hint.
+ */
+export function wakeWindow(months: number): { min: number; max: number } {
+  if (months < 1) return { min: 35, max: 60 };
+  if (months < 2) return { min: 60, max: 90 };
+  if (months < 4) return { min: 75, max: 120 };
+  if (months < 6) return { min: 105, max: 150 };
+  if (months < 9) return { min: 120, max: 180 };
+  if (months < 12) return { min: 150, max: 210 };
+  if (months < 18) return { min: 180, max: 300 };
+  return { min: 300, max: 360 };
+}
+
+/** Typical total sleep per 24 hours, in hours (Canadian Paediatric Society / AASM ranges). */
+export function sleepNeed(months: number): { min: number; max: number } {
+  if (months < 4) return { min: 14, max: 17 };
+  if (months < 12) return { min: 12, max: 16 };
+  if (months < 24) return { min: 11, max: 14 };
+  return { min: 10, max: 13 };
+}
+
+// ---------- summaries ----------
+export interface DaySummary {
+  day: string;
+  feeds: number;
+  bottleMl: number;
+  breastMin: number;
+  sleepMin: number;
+  wet: number;
+  dirty: number;
+}
+
+export function dayKey(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Per-day totals over the last `days` days (local time), oldest first. */
+export function summarize(entries: Entry[], days: number, now = Date.now()): DaySummary[] {
+  const out: DaySummary[] = [];
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(start.getTime() - i * DAY);
+    out.push({ day: dayKey(d.getTime()), feeds: 0, bottleMl: 0, breastMin: 0, sleepMin: 0, wet: 0, dirty: 0 });
+  }
+  const byDay = new Map(out.map((s) => [s.day, s]));
+  for (const e of entries) {
+    const s = byDay.get(dayKey(e.at));
+    if (!s) continue;
+    const d = e.data;
+    const mins = e.end ? Math.max(0, Math.round((e.end - e.at) / 60_000)) : 0;
+    if (d.type === 'feed') {
+      s.feeds++;
+      if (d.kind === 'bottle') s.bottleMl += d.ml;
+      if (d.kind === 'breast') s.breastMin += mins;
+    } else if (d.type === 'sleep') s.sleepMin += mins;
+    else if (d.type === 'diaper') { if (d.wet) s.wet++; if (d.dirty) s.dirty++; }
+  }
+  return out;
+}

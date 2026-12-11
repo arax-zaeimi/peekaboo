@@ -2,19 +2,33 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
+import { Ai } from './ai.js';
 import { createApp } from './app.js';
+import { Tickets } from './auth.js';
 import { loadConfig, type Config } from './config.js';
 import { Store } from './db.js';
 import { Hub } from './hub.js';
+import { RateLimiter } from './security.js';
+import { Vault } from './vault.js';
 
 export interface Running { http: http.Server; https?: https.Server; store: Store; hub: Hub; close(): Promise<void> }
 
 export async function startServer(overrides: Partial<Config> = {}, dbFile?: string): Promise<Running> {
   const cfg = loadConfig(overrides);
   if (!dbFile) fs.mkdirSync(cfg.dataDir, { recursive: true });
-  const store = new Store(dbFile ?? path.join(cfg.dataDir, 'peekaboo.db'));
+  const vault = new Vault(cfg.dataKey);
+  const store = new Store(dbFile ?? path.join(cfg.dataDir, 'peekaboo.db'), vault);
   const hub = new Hub(store, cfg);
-  const handle = createApp(store, hub, cfg);
+  const handle = createApp({
+    store, hub, cfg, vault, tickets: new Tickets(), ai: new Ai(cfg),
+    limits: {
+      family: new RateLimiter(cfg.limits.family, 3600_000),
+      invite: new RateLimiter(cfg.limits.invite, 600_000),
+      api: new RateLimiter(cfg.limits.api, 60_000),
+      auth: new RateLimiter(cfg.limits.auth, 600_000),
+      ai: new RateLimiter(10, 60_000),
+    },
+  });
 
   const server = http.createServer((req, res) => void handle(req, res));
   server.headersTimeout = 15_000;

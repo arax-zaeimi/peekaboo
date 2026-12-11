@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const env = process.env;
 const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+export type AiProvider = 'anthropic' | 'openai';
 
 export interface Config {
   port: number;
@@ -11,6 +15,8 @@ export interface Config {
   trustProxy: boolean;
   dataDir: string;
   publicDir: string;
+  /** The site's public address, e.g. https://peekaboo.example.com (needed for Google sign-in). */
+  publicUrl: string | null;
   stunUrls: string[];
   turnUrls: string[];
   turnSecret: string;
@@ -20,18 +26,57 @@ export interface Config {
   inviteTtlMs: number;
   /** Invite links sent to another parent last longer than codes shown on screen. */
   linkTtlMs: number;
-  /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute. */
-  limits: { family: number; invite: number; api: number };
+  /** 64 hex characters: the key that encrypts baby records at rest. */
+  dataKey: string;
+  google: { clientId: string; clientSecret: string } | null;
+  ai: {
+    provider: AiProvider | null;
+    anthropicKey: string;
+    anthropicModel: string;
+    openaiKey: string;
+    openaiModel: string;
+    /** AI requests per family per day. */
+    perDay: number;
+  };
+  /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute, sign-in attempts per 10 minutes. */
+  limits: { family: number; invite: number; api: number; auth: number };
+}
+
+/**
+ * The data key. In production it must come from DATA_KEY (kept outside the database volume).
+ * For local development a key is created once in the data folder.
+ */
+function dataKey(production: boolean, dataDir: string): string {
+  if (env.DATA_KEY) return env.DATA_KEY.trim();
+  if (production) throw new Error('DATA_KEY is required in production (64 hex characters; openssl rand -hex 32).');
+  const file = path.join(dataDir, 'dev-data-key');
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch { /* create it */ }
+  const key = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, key, { mode: 0o600 });
+  return key;
+}
+
+function aiProvider(): AiProvider | null {
+  const want = (env.AI_PROVIDER ?? '').trim().toLowerCase();
+  if (want === 'anthropic' || want === 'claude') return env.ANTHROPIC_API_KEY ? 'anthropic' : null;
+  if (want === 'openai' || want === 'gpt') return env.OPENAI_API_KEY ? 'openai' : null;
+  if (env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (env.OPENAI_API_KEY) return 'openai';
+  return null;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
+  const production = overrides.production ?? env.NODE_ENV === 'production';
+  const dataDir = path.resolve(overrides.dataDir ?? env.DATA_DIR ?? 'data');
   const cfg: Config = {
     port: Number(env.PORT ?? 8080),
     host: env.HOST ?? '0.0.0.0',
-    production: env.NODE_ENV === 'production',
+    production,
     trustProxy: env.TRUST_PROXY === '1',
-    dataDir: path.resolve(env.DATA_DIR ?? 'data'),
+    dataDir,
     publicDir: path.resolve(env.PUBLIC_DIR ?? 'public'),
+    publicUrl: env.PUBLIC_URL ? env.PUBLIC_URL.replace(/\/+$/, '') : null,
     stunUrls: list(env.STUN_URLS ?? 'stun:stun.l.google.com:19302'),
     turnUrls: list(env.TURN_URLS),
     turnSecret: env.TURN_SECRET ?? '',
@@ -39,11 +84,23 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     devHttpsPort: env.DEV_HTTPS_PORT ? Number(env.DEV_HTTPS_PORT) : null,
     inviteTtlMs: 10 * 60 * 1000,
     linkTtlMs: 24 * 60 * 60 * 1000,
-    limits: { family: 10, invite: 20, api: 120 },
+    dataKey: overrides.dataKey ?? dataKey(production, dataDir),
+    google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID.trim(), clientSecret: env.GOOGLE_CLIENT_SECRET.trim() } : null,
+    ai: {
+      provider: aiProvider(),
+      anthropicKey: env.ANTHROPIC_API_KEY ?? '',
+      anthropicModel: env.ANTHROPIC_MODEL || 'claude-opus-5-5',
+      openaiKey: env.OPENAI_API_KEY ?? '',
+      openaiModel: env.OPENAI_MODEL || 'gpt-5',
+      perDay: Number(env.AI_PER_DAY ?? 30),
+    },
+    limits: { family: 10, invite: 20, api: 240, auth: 20 },
     ...overrides,
   };
   if (cfg.turnUrls.length && cfg.turnSecret.length < 32) {
     throw new Error('TURN_SECRET must be at least 32 characters when TURN_URLS is set.');
   }
+  if (cfg.google && !cfg.publicUrl) throw new Error('PUBLIC_URL is required for Google sign-in (for example https://peekaboo.example.com).');
+  if (cfg.publicUrl && !/^https?:\/\/[^/]+$/.test(cfg.publicUrl)) throw new Error('PUBLIC_URL must be like https://peekaboo.example.com');
   return cfg;
 }

@@ -111,6 +111,8 @@ export const statements = {
   roster: (familyId: string, role: string, roster: unknown) => ({ t: 'roster/v1', familyId, role, roster }),
   join: (lookupId: string, id: string, pub: string, role: string) => ({ t: 'join/v1', lookupId, id, pub, role }),
   endorse: (familyId: string, id: string, pub: string, role: string) => ({ t: 'endorse/v1', familyId, id, pub, role }),
+  /** A parent lets a guest key watch until `exp` (ms). Baby screens check the time themselves. */
+  guest: (familyId: string, id: string, pub: string, exp: number) => ({ t: 'guest/v1', familyId, id, pub, exp }),
   sdp: (from: string, to: string, session: string, type: string, sdp: string, ts: number) =>
     ({ t: 'sdp/v1', from, to, session, type, sdp, ts }),
 };

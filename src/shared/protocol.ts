@@ -1,6 +1,7 @@
 // Message and API shapes shared by the server and the browser.
 
-export type Role = 'parent' | 'baby';
+/** guest: a view-only device opened from a parent's share link. It expires, and the baby screen checks that too. */
+export type Role = 'parent' | 'baby' | 'guest';
 
 export interface RosterEntry { id: string; pub: string; role: Role }
 
@@ -14,11 +15,66 @@ export interface DeviceInfo {
   createdAt: number;
   lastSeen: number | null;
   endorsements: { signer: string; sig: string }[];
+  /** When this device's sign-in ends (parents and guests). Null: until removed (baby screens). */
+  expiresAt: number | null;
+  /** Browser and system, e.g. "Chrome on Android". */
+  agent: string | null;
+  /** Name of the parent account signed in on this device, if any. */
+  accountName: string | null;
+}
+
+export interface AccountInfo {
+  id: string;
+  email: string;
+  name: string;
+  hasPassword: boolean;
+  google: boolean;
+  twoStep: boolean;
+}
+
+export type SessionDays = 1 | 7 | 30 | 90;
+export type GuestMinutes = 15 | 60 | 480 | 1440;
+
+/** Family-wide rules that parents set in Family & security. */
+export interface FamilySettings {
+  /** A parent's sign-in ends after this many days without use. */
+  sessionDays: SessionDays;
+  /** How long a new guest link works, unless chosen otherwise when sharing. */
+  guestMinutes: GuestMinutes;
+  /** Smart insights from an AI provider (off until a parent turns them on). */
+  ai: boolean;
+}
+
+/** What this server offers, for the sign-in and settings screens. */
+export interface ServerFeatures { google: boolean; ai: boolean; aiProvider: 'anthropic' | 'openai' | null }
+
+/** A share link for a guest: view-only, until it expires or is revoked. */
+export interface ShareInfo {
+  deviceId: string;
+  label: string;
+  createdAt: number;
+  expiresAt: number;
+  createdBy: string | null;
+  babyIds: string[];
+}
+
+export interface GuestOpenResponse {
+  familyId: string;
+  label: string;
+  expiresAt: number;
+  roster: RosterEntry[];
+  rosterMac: string;
+  /** The guest key's private part travels in the link; its public part is confirmed here. */
+  guest: { id: string; pub: string };
 }
 
 export interface MeResponse {
-  device: { id: string; role: Role; name: string; familyId: string; approved: boolean };
+  device: { id: string; role: Role; name: string; familyId: string; approved: boolean; expiresAt: number | null };
   devices: DeviceInfo[];
+  /** The parent account signed in on this device (parents only). */
+  account: AccountInfo | null;
+  /** Family rules (parents only). */
+  settings: FamilySettings | null;
 }
 
 export interface OpenInviteResponse {
@@ -48,7 +104,11 @@ export type ServerMessage =
   | { t: 'devices-changed' }
   | { t: 'invite-claimed'; lookupId: string }
   /** A parent of another family scanned this baby screen's code and offers to bring it into their family. */
-  | { t: 'adopt-offer'; lookupId: string };
+  | { t: 'adopt-offer'; lookupId: string }
+  /** Tracker records changed (another parent logged something). */
+  | { t: 'care-changed'; babyId: string | null }
+  /** Someone signed in to a parent account on a new device; trusted parents may let it watch. */
+  | { t: 'new-sign-in'; deviceId: string };
 
 export type ClientMessage = { t: 'signal'; to: string; data: SignalData };
 

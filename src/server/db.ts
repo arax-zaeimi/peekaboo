@@ -1,9 +1,16 @@
-// Storage. The server keeps only what it needs to route messages between a
-// family's devices: device names, public keys, hashed access tokens and
-// signatures. No video, audio, images, baby details or IP addresses.
+// Storage. For the camera, the server keeps only what it needs to route messages
+// between a family's devices: device names, public keys, hashed access tokens and
+// signatures. Parent accounts store a slow password hash (never the password).
+// Baby profiles, tracker records, AI notes and two-step secrets are encrypted
+// with the server's data key before they are written (see vault.ts).
+// No video, audio, photos or IP addresses are ever stored.
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
-import type { DeviceInfo, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../shared/protocol.js';
+import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
+import type {
+  DeviceInfo, FamilySettings, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo,
+} from '../shared/protocol.js';
+import type { Vault } from './vault.js';
 
 export interface DeviceRow {
   id: string;
@@ -13,6 +20,8 @@ export interface DeviceRow {
   pub: string;
   approved: number;
   created_at: number;
+  account_id: string | null;
+  expires_at: number | null;
 }
 
 export interface InviteRow {
@@ -28,9 +37,36 @@ export interface InviteRow {
   attempts: number;
 }
 
-const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
+export interface AccountRow {
+  id: string;
+  email: string;
+  name: string;
+  password_hash: string | null;
+  google_sub: string | null;
+  family_id: string | null;
+  totp: string | null;
+  recovery_hash: string | null;
+  failed: number;
+  locked_until: number | null;
+  created_at: number;
+}
+
+export interface ShareRow {
+  lookup_id: string;
+  family_id: string;
+  device_id: string;
+  label: string;
+  roster: string;
+  roster_mac: string;
+  baby_ids: string;
+  created_by: string | null;
+  created_at: number;
+  expires_at: number;
+}
+
+const DEFAULT_SETTINGS: FamilySettings = { sessionDays: 30, guestMinutes: 60, ai: false };
+
+const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS families (
   id TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL
@@ -68,18 +104,128 @@ CREATE TABLE IF NOT EXISTS invites (
 );
 `;
 
+/** Version 2: parent accounts, guests, sign-in expiry, and the family's baby records. */
+const MIGRATE_V2 = `
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT,
+  google_sub TEXT UNIQUE,
+  family_id TEXT REFERENCES families(id) ON DELETE SET NULL,
+  totp TEXT,
+  recovery_hash TEXT,
+  failed INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX accounts_family ON accounts(family_id);
+
+CREATE TABLE devices_v2 (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('parent', 'baby', 'guest')),
+  name TEXT NOT NULL,
+  pub TEXT NOT NULL,
+  approved INTEGER NOT NULL DEFAULT 0,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER,
+  account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  expires_at INTEGER,
+  agent TEXT
+);
+INSERT INTO devices_v2 (id, family_id, role, name, pub, approved, token_hash, created_at, last_seen)
+  SELECT id, family_id, role, name, pub, approved, token_hash, created_at, last_seen FROM devices;
+DROP TABLE devices;
+ALTER TABLE devices_v2 RENAME TO devices;
+CREATE INDEX devices_family ON devices(family_id);
+CREATE INDEX devices_account ON devices(account_id);
+
+CREATE TABLE settings (
+  family_id TEXT PRIMARY KEY REFERENCES families(id) ON DELETE CASCADE,
+  data TEXT NOT NULL
+);
+
+CREATE TABLE shares (
+  lookup_id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL UNIQUE REFERENCES devices(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  roster TEXT NOT NULL,
+  roster_mac TEXT NOT NULL,
+  baby_ids TEXT NOT NULL,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE babies (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX babies_family ON babies(family_id);
+
+CREATE TABLE entries (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  baby_id TEXT NOT NULL REFERENCES babies(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  end_at INTEGER,
+  data TEXT NOT NULL,
+  by_name TEXT,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX entries_baby_at ON entries(baby_id, at);
+
+CREATE TABLE insights (
+  baby_id TEXT PRIMARY KEY REFERENCES babies(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  data TEXT NOT NULL
+);
+
+CREATE TABLE ai_usage (
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (family_id, day)
+);
+`;
+
 // Loaded with require so test tooling does not rewrite the "node:" built-in name.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+
+const DEVICE_COLS = 'id, family_id, role, name, pub, approved, created_at, account_id, expires_at';
 
 export class Store {
   readonly db: DatabaseSyncType;
 
-  constructor(file: string) {
+  constructor(file: string, private vault: Vault) {
     this.db = new DatabaseSync(file);
-    this.db.exec(SCHEMA);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
+    this.migrate();
   }
 
-  private tx<T>(fn: () => T): T {
+  private migrate(): void {
+    this.db.exec(SCHEMA_V1);
+    const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    if (version < 2) {
+      // Rebuilding the devices table needs foreign keys off for the copy (SQLite's documented procedure).
+      this.db.exec('PRAGMA foreign_keys = OFF');
+      this.tx(() => {
+        this.db.exec(MIGRATE_V2);
+        this.db.exec('PRAGMA user_version = 2');
+      });
+      this.db.exec('PRAGMA foreign_keys = ON');
+      const problems = this.db.prepare('PRAGMA foreign_key_check').all();
+      if (problems.length) throw new Error('Database migration left broken references.');
+    }
+  }
+
+  tx<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const r = fn();
@@ -91,23 +237,26 @@ export class Store {
     }
   }
 
-  createFamily(familyId: string, d: { id: string; name: string; pub: string; role: Role; tokenHash: string }): void {
+  // ======================= families and devices =======================
+  createFamily(familyId: string, d: { id: string; name: string; pub: string; role: Role; tokenHash: string; accountId?: string; expiresAt?: number | null; agent?: string | null }): void {
     const now = Date.now();
     this.tx(() => {
       this.db.prepare('INSERT INTO families (id, created_at) VALUES (?, ?)').run(familyId, now);
-      this.db.prepare('INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)')
-        .run(d.id, familyId, d.role, d.name, d.pub, d.tokenHash, now);
+      this.db.prepare(`INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at, account_id, expires_at, agent)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`)
+        .run(d.id, familyId, d.role, d.name, d.pub, d.tokenHash, now, d.accountId ?? null, d.expiresAt ?? null, d.agent ?? null);
+      if (d.accountId) this.db.prepare('UPDATE accounts SET family_id = ? WHERE id = ?').run(familyId, d.accountId);
     });
   }
 
+  /** The device holding this access token, unless its sign-in has ended. */
   deviceByToken(tokenHash: string): DeviceRow | undefined {
-    return this.db.prepare('SELECT id, family_id, role, name, pub, approved, created_at FROM devices WHERE token_hash = ?')
-      .get(tokenHash) as DeviceRow | undefined;
+    return this.db.prepare(`SELECT ${DEVICE_COLS} FROM devices WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`)
+      .get(tokenHash, Date.now()) as DeviceRow | undefined;
   }
 
   device(id: string): DeviceRow | undefined {
-    return this.db.prepare('SELECT id, family_id, role, name, pub, approved, created_at FROM devices WHERE id = ?')
-      .get(id) as DeviceRow | undefined;
+    return this.db.prepare(`SELECT ${DEVICE_COLS} FROM devices WHERE id = ?`).get(id) as DeviceRow | undefined;
   }
 
   deviceExists(id: string): boolean {
@@ -115,18 +264,26 @@ export class Store {
   }
 
   familyDevices(familyId: string): DeviceInfo[] {
-    const rows = this.db.prepare('SELECT id, role, name, pub, approved, created_at, last_seen FROM devices WHERE family_id = ? ORDER BY created_at')
-      .all(familyId) as { id: string; role: Role; name: string; pub: string; approved: number; created_at: number; last_seen: number | null }[];
+    const rows = this.db.prepare(`SELECT d.id, d.role, d.name, d.pub, d.approved, d.created_at, d.last_seen, d.expires_at, d.agent, a.name AS account_name
+      FROM devices d LEFT JOIN accounts a ON a.id = d.account_id
+      WHERE d.family_id = ? AND (d.role != 'guest' OR d.expires_at > ?) ORDER BY d.created_at`)
+      .all(familyId, Date.now()) as { id: string; role: Role; name: string; pub: string; approved: number; created_at: number; last_seen: number | null; expires_at: number | null; agent: string | null; account_name: string | null }[];
     const ends = this.db.prepare(`SELECT e.device_id, e.signer_id, e.sig FROM endorsements e
       JOIN devices d ON d.id = e.device_id WHERE d.family_id = ?`).all(familyId) as { device_id: string; signer_id: string; sig: string }[];
     return rows.map((r) => ({
       id: r.id, role: r.role, name: r.name, pub: r.pub, approved: r.approved === 1, createdAt: r.created_at, lastSeen: r.last_seen,
+      expiresAt: r.expires_at, agent: r.agent, accountName: r.account_name,
       endorsements: ends.filter((e) => e.device_id === r.id).map((e) => ({ signer: e.signer_id, sig: e.sig })),
     }));
   }
 
   touch(id: string): void {
     this.db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(Date.now(), id);
+  }
+
+  /** Moves a parent's sign-in end date forward (sliding expiry: it ends after N days without use). */
+  extend(id: string, expiresAt: number): void {
+    this.db.prepare("UPDATE devices SET expires_at = ? WHERE id = ? AND role = 'parent'").run(expiresAt, id);
   }
 
   rename(id: string, name: string): void {
@@ -136,6 +293,11 @@ export class Store {
   /** Removes a device and its access. Endorsements it signed for others stay, so their approval survives. */
   removeDevice(id: string): void {
     this.db.prepare('DELETE FROM devices WHERE id = ?').run(id);
+  }
+
+  /** Ends a parent device's sign-in but keeps its record, so signing in again on it keeps its camera approval. */
+  signOutDevice(id: string, replacementHash: string): void {
+    this.db.prepare('UPDATE devices SET token_hash = ?, expires_at = ? WHERE id = ?').run(replacementHash, Date.now() - 1, id);
   }
 
   deleteFamily(familyId: string): void {
@@ -150,6 +312,41 @@ export class Store {
     });
   }
 
+  // ---------- parent sign-in on a device ----------
+  /**
+   * Gives a signed-in parent account access on this device. A device this account used
+   * before keeps its record (and with it its camera approval); a new one joins the family.
+   */
+  attachParentDevice(a: { familyId: string; accountId: string; id: string; pub: string; name: string; tokenHash: string; expiresAt: number; agent: string | null }): 'reattached' | 'new' | 'taken' {
+    return this.tx(() => {
+      const existing = this.device(a.id);
+      if (existing) {
+        if (existing.family_id !== a.familyId || existing.role !== 'parent') return 'taken';
+        if (existing.account_id && existing.account_id !== a.accountId) return 'taken';
+        this.db.prepare('UPDATE devices SET token_hash = ?, expires_at = ?, account_id = ?, agent = ?, approved = 1 WHERE id = ?')
+          .run(a.tokenHash, a.expiresAt, a.accountId, a.agent, a.id);
+        return 'reattached';
+      }
+      this.db.prepare(`INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at, account_id, expires_at, agent)
+        VALUES (?, ?, 'parent', ?, ?, 1, ?, ?, ?, ?, ?)`)
+        .run(a.id, a.familyId, a.name, a.pub, a.tokenHash, Date.now(), a.accountId, a.expiresAt, a.agent);
+      return 'new';
+    });
+  }
+
+  /** Links the parent device that is signed in to an account (after creating one from that device). */
+  linkDeviceAccount(deviceId: string, accountId: string, familyId: string, expiresAt: number, agent: string | null): void {
+    this.tx(() => {
+      this.db.prepare('UPDATE devices SET account_id = ?, expires_at = ?, agent = COALESCE(agent, ?) WHERE id = ?').run(accountId, expiresAt, agent, deviceId);
+      this.db.prepare('UPDATE accounts SET family_id = ? WHERE id = ?').run(familyId, accountId);
+    });
+  }
+
+  accountDevices(accountId: string): string[] {
+    return (this.db.prepare('SELECT id FROM devices WHERE account_id = ?').all(accountId) as { id: string }[]).map((r) => r.id);
+  }
+
+  // ======================= invites (pairing) =======================
   activeInvites(familyId: string): number {
     const r = this.db.prepare('SELECT COUNT(*) AS n FROM invites WHERE family_id = ? AND claimed_by IS NULL AND expires_at > ?')
       .get(familyId, Date.now()) as { n: number };
@@ -191,13 +388,13 @@ export class Store {
   }
 
   /** Atomically claims an invite and creates the new device. Returns the invite's family, or undefined. */
-  claimInvite(lookupId: string, d: { id: string; name: string; pub: string; tokenHash: string }, joinMac: string):
+  claimInvite(lookupId: string, d: { id: string; name: string; pub: string; tokenHash: string; expiresAt: number | null; agent: string | null }, joinMac: string):
     { familyId: string; role: Role; inviterId: string } | undefined {
     return this.tx(() => {
       const r = this.db.prepare('SELECT * FROM invites WHERE lookup_id = ?').get(lookupId) as InviteRow | undefined;
       if (!r || r.claimed_by || r.expires_at <= Date.now()) return undefined;
-      this.db.prepare('INSERT INTO devices (id, family_id, role, name, pub, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(d.id, r.family_id, r.role, d.name, d.pub, d.tokenHash, Date.now());
+      this.db.prepare('INSERT INTO devices (id, family_id, role, name, pub, token_hash, created_at, expires_at, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(d.id, r.family_id, r.role, d.name, d.pub, d.tokenHash, Date.now(), r.role === 'parent' ? d.expiresAt : null, d.agent);
       this.db.prepare('UPDATE invites SET claimed_by = ?, join_mac = ? WHERE lookup_id = ?').run(d.id, joinMac, lookupId);
       return { familyId: r.family_id, role: r.role, inviterId: r.inviter_id };
     });
@@ -212,10 +409,213 @@ export class Store {
     return rows.map((r) => ({ lookupId: r.lookup_id, joinMac: r.join_mac, device: { id: r.id, pub: r.pub, role: r.role, name: r.name } }));
   }
 
+  // ======================= guest share links =======================
+  createShare(s: { lookupId: string; familyId: string; device: { id: string; pub: string; tokenHash: string }; label: string; roster: RosterEntry[]; rosterMac: string; babyIds: string[]; createdBy: string; endorsement: string; expiresAt: number }): void {
+    const now = Date.now();
+    this.tx(() => {
+      this.db.prepare(`INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at, expires_at)
+        VALUES (?, ?, 'guest', ?, ?, 1, ?, ?, ?)`).run(s.device.id, s.familyId, s.label, s.device.pub, s.device.tokenHash, now, s.expiresAt);
+      this.db.prepare('INSERT INTO endorsements (device_id, signer_id, sig, created_at) VALUES (?, ?, ?, ?)').run(s.device.id, s.createdBy, s.endorsement, now);
+      this.db.prepare(`INSERT INTO shares (lookup_id, family_id, device_id, label, roster, roster_mac, baby_ids, created_by, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(s.lookupId, s.familyId, s.device.id, s.label, JSON.stringify(s.roster), s.rosterMac, JSON.stringify(s.babyIds), s.createdBy, now, s.expiresAt);
+    });
+  }
+
+  liveShare(lookupId: string): ShareRow | undefined {
+    const r = this.db.prepare('SELECT * FROM shares WHERE lookup_id = ?').get(lookupId) as ShareRow | undefined;
+    return r && r.expires_at > Date.now() ? r : undefined;
+  }
+
+  shareByDevice(deviceId: string): ShareRow | undefined {
+    return this.db.prepare('SELECT * FROM shares WHERE device_id = ?').get(deviceId) as ShareRow | undefined;
+  }
+
+  /** A new access token for the guest device: whoever opens the link last is the one watching. */
+  setGuestToken(deviceId: string, tokenHash: string): void {
+    this.db.prepare("UPDATE devices SET token_hash = ? WHERE id = ? AND role = 'guest'").run(tokenHash, deviceId);
+  }
+
+  familyShares(familyId: string): ShareInfo[] {
+    const rows = this.db.prepare(`SELECT s.*, d.name AS creator FROM shares s LEFT JOIN devices d ON d.id = s.created_by
+      WHERE s.family_id = ? AND s.expires_at > ? ORDER BY s.created_at DESC`).all(familyId, Date.now()) as unknown as (ShareRow & { creator: string | null })[];
+    return rows.map((r) => ({ deviceId: r.device_id, label: r.label, createdAt: r.created_at, expiresAt: r.expires_at, createdBy: r.creator, babyIds: JSON.parse(r.baby_ids) as string[] }));
+  }
+
+  /** Guest devices whose time is up (to disconnect them). */
+  expiredGuests(): { id: string; family_id: string }[] {
+    return this.db.prepare("SELECT id, family_id FROM devices WHERE role = 'guest' AND expires_at <= ?").all(Date.now()) as { id: string; family_id: string }[];
+  }
+
+  // ======================= accounts =======================
+  createAccount(a: { id: string; email: string; name: string; passwordHash: string | null; googleSub: string | null; recoveryHash: string | null }): boolean {
+    try {
+      this.db.prepare('INSERT INTO accounts (id, email, name, password_hash, google_sub, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(a.id, a.email, a.name, a.passwordHash, a.googleSub, a.recoveryHash, Date.now());
+      return true;
+    } catch {
+      return false; // email or Google account already registered
+    }
+  }
+
+  account(id: string): AccountRow | undefined {
+    return this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) as AccountRow | undefined;
+  }
+
+  accountByEmail(email: string): AccountRow | undefined {
+    return this.db.prepare('SELECT * FROM accounts WHERE email = ?').get(email) as AccountRow | undefined;
+  }
+
+  accountByGoogle(sub: string): AccountRow | undefined {
+    return this.db.prepare('SELECT * FROM accounts WHERE google_sub = ?').get(sub) as AccountRow | undefined;
+  }
+
+  familyAccounts(familyId: string): { id: string; name: string; email: string; created_at: number }[] {
+    return this.db.prepare('SELECT id, name, email, created_at FROM accounts WHERE family_id = ? ORDER BY created_at').all(familyId) as { id: string; name: string; email: string; created_at: number }[];
+  }
+
+  updateAccount(id: string, f: Partial<{ name: string; password_hash: string | null; google_sub: string | null; totp: string | null; recovery_hash: string | null; family_id: string | null }>): void {
+    const keys = Object.keys(f) as (keyof typeof f)[];
+    if (!keys.length) return;
+    this.db.prepare(`UPDATE accounts SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => f[k] ?? null), id);
+  }
+
+  /** Counts a failed sign-in. After 5 in a row the account waits, longer each time (up to an hour). */
+  recordFailure(id: string): void {
+    const a = this.account(id);
+    if (!a) return;
+    const failed = a.failed + 1;
+    const lock = failed >= 5 ? Date.now() + Math.min(3600_000, 60_000 * 2 ** (failed - 5)) : null;
+    this.db.prepare('UPDATE accounts SET failed = ?, locked_until = ? WHERE id = ?').run(failed, lock, id);
+  }
+
+  clearFailures(id: string): void {
+    this.db.prepare('UPDATE accounts SET failed = 0, locked_until = NULL WHERE id = ?').run(id);
+  }
+
+  deleteAccount(id: string): void {
+    this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
+  }
+
+  sealTotp(accountId: string, secret: string): string { return this.vault.seal(`totp:${accountId}`, secret); }
+  openTotp(accountId: string, sealed: string): string { return this.vault.open<string>(`totp:${accountId}`, sealed); }
+
+  // ======================= family settings =======================
+  settings(familyId: string): FamilySettings {
+    const r = this.db.prepare('SELECT data FROM settings WHERE family_id = ?').get(familyId) as { data: string } | undefined;
+    return { ...DEFAULT_SETTINGS, ...(r ? JSON.parse(r.data) as Partial<FamilySettings> : {}) };
+  }
+
+  saveSettings(familyId: string, s: FamilySettings): void {
+    this.db.prepare('INSERT INTO settings (family_id, data) VALUES (?, ?) ON CONFLICT(family_id) DO UPDATE SET data = excluded.data')
+      .run(familyId, JSON.stringify(s));
+  }
+
+  // ======================= babies and records =======================
+  babies(familyId: string): Baby[] {
+    const rows = this.db.prepare('SELECT id, data, created_at FROM babies WHERE family_id = ? ORDER BY created_at').all(familyId) as { id: string; data: string; created_at: number }[];
+    return rows.map((r) => ({ id: r.id, createdAt: r.created_at, ...this.vault.open<BabyProfile>(`baby:${r.id}`, r.data) }));
+  }
+
+  baby(familyId: string, id: string): Baby | undefined {
+    return this.babies(familyId).find((b) => b.id === id);
+  }
+
+  saveBaby(familyId: string, id: string, p: BabyProfile, isNew: boolean): void {
+    const data = this.vault.seal(`baby:${id}`, p);
+    if (isNew) this.db.prepare('INSERT INTO babies (id, family_id, data, created_at) VALUES (?, ?, ?, ?)').run(id, familyId, data, Date.now());
+    else this.db.prepare('UPDATE babies SET data = ? WHERE id = ? AND family_id = ?').run(data, id, familyId);
+  }
+
+  deleteBaby(familyId: string, id: string): void {
+    this.db.prepare('DELETE FROM babies WHERE id = ? AND family_id = ?').run(id, familyId);
+  }
+
+  countBabies(familyId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM babies WHERE family_id = ?').get(familyId) as { n: number }).n;
+  }
+
+  countEntries(babyId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM entries WHERE baby_id = ?').get(babyId) as { n: number }).n;
+  }
+
+  private rowToEntry(r: { id: string; baby_id: string; at: number; end_at: number | null; data: string; by_name: string | null; updated_at: number }): Entry {
+    return { id: r.id, babyId: r.baby_id, at: r.at, end: r.end_at, data: this.vault.open<EntryData>(`entry:${r.id}`, r.data), by: r.by_name, updatedAt: r.updated_at };
+  }
+
+  /** Records for a baby between two times (by start time), newest first. Running timers are always included. */
+  entries(familyId: string, babyId: string, from: number, to: number, types?: string[]): Entry[] {
+    const typeClause = types?.length ? ` AND type IN (${types.map(() => '?').join(',')})` : '';
+    const rows = this.db.prepare(`SELECT id, baby_id, at, end_at, data, by_name, updated_at FROM entries
+      WHERE family_id = ? AND baby_id = ? AND ((at >= ? AND at < ?) OR (end_at IS NULL AND type IN ('sleep', 'feed')))${typeClause}
+      ORDER BY at DESC LIMIT 5000`).all(familyId, babyId, from, to, ...(types ?? [])) as Parameters<Store['rowToEntry']>[0][];
+    return rows.map((r) => this.rowToEntry(r));
+  }
+
+  /** Every record of these kinds, whenever it happened (growth, milestones, vaccines). */
+  entriesOfType(familyId: string, babyId: string, types: string[]): Entry[] {
+    const rows = this.db.prepare(`SELECT id, baby_id, at, end_at, data, by_name, updated_at FROM entries
+      WHERE family_id = ? AND baby_id = ? AND type IN (${types.map(() => '?').join(',')}) ORDER BY at DESC LIMIT 5000`)
+      .all(familyId, babyId, ...types) as Parameters<Store['rowToEntry']>[0][];
+    return rows.map((r) => this.rowToEntry(r));
+  }
+
+  entry(familyId: string, id: string): Entry | undefined {
+    const r = this.db.prepare('SELECT id, baby_id, at, end_at, data, by_name, updated_at FROM entries WHERE id = ? AND family_id = ?')
+      .get(id, familyId) as Parameters<Store['rowToEntry']>[0] | undefined;
+    return r ? this.rowToEntry(r) : undefined;
+  }
+
+  saveEntry(familyId: string, e: Entry, isNew: boolean): void {
+    const data = this.vault.seal(`entry:${e.id}`, e.data);
+    if (isNew) {
+      this.db.prepare('INSERT INTO entries (id, family_id, baby_id, type, at, end_at, data, by_name, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(e.id, familyId, e.babyId, e.data.type, e.at, e.end, data, e.by, e.updatedAt);
+    } else {
+      this.db.prepare('UPDATE entries SET type = ?, at = ?, end_at = ?, data = ?, updated_at = ? WHERE id = ? AND family_id = ?')
+        .run(e.data.type, e.at, e.end, data, e.updatedAt, e.id, familyId);
+    }
+  }
+
+  deleteEntry(familyId: string, id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM entries WHERE id = ? AND family_id = ?').run(id, familyId).changes) > 0;
+  }
+
+  // ======================= AI insights =======================
+  insight(babyId: string): { day: string; insight: Insight } | undefined {
+    const r = this.db.prepare('SELECT day, data FROM insights WHERE baby_id = ?').get(babyId) as { day: string; data: string } | undefined;
+    return r ? { day: r.day, insight: this.vault.open<Insight>(`insight:${babyId}`, r.data) } : undefined;
+  }
+
+  saveInsight(babyId: string, day: string, insight: Insight): void {
+    this.db.prepare('INSERT INTO insights (baby_id, day, data) VALUES (?, ?, ?) ON CONFLICT(baby_id) DO UPDATE SET day = excluded.day, data = excluded.data')
+      .run(babyId, day, this.vault.seal(`insight:${babyId}`, insight));
+  }
+
+  clearInsights(familyId: string): void {
+    this.db.prepare('DELETE FROM insights WHERE baby_id IN (SELECT id FROM babies WHERE family_id = ?)').run(familyId);
+  }
+
+  /** Counts one AI request for the family today; false once the day's allowance is used. */
+  takeAiCredit(familyId: string, day: string, perDay: number): boolean {
+    return this.tx(() => {
+      const r = this.db.prepare('SELECT count FROM ai_usage WHERE family_id = ? AND day = ?').get(familyId, day) as { count: number } | undefined;
+      if ((r?.count ?? 0) >= perDay) return false;
+      this.db.prepare('INSERT INTO ai_usage (family_id, day, count) VALUES (?, ?, 1) ON CONFLICT(family_id, day) DO UPDATE SET count = count + 1').run(familyId, day);
+      return true;
+    });
+  }
+
+  // ======================= housekeeping =======================
   purgeExpired(): void {
-    this.db.prepare('DELETE FROM invites WHERE claimed_by IS NULL AND expires_at < ?').run(Date.now() - 60_000);
+    const now = Date.now();
+    this.db.prepare('DELETE FROM invites WHERE claimed_by IS NULL AND expires_at < ?').run(now - 60_000);
     // Devices that joined but were never approved within a day are removed.
-    this.db.prepare('DELETE FROM devices WHERE approved = 0 AND created_at < ?').run(Date.now() - 86_400_000);
+    this.db.prepare('DELETE FROM devices WHERE approved = 0 AND created_at < ?').run(now - 86_400_000);
+    // Guest links that ended, and parent sign-ins that ended more than six months ago.
+    this.db.prepare("DELETE FROM devices WHERE role = 'guest' AND expires_at < ?").run(now);
+    this.db.prepare("DELETE FROM devices WHERE role = 'parent' AND expires_at < ?").run(now - 180 * 86_400_000);
+    this.db.prepare('DELETE FROM ai_usage WHERE day < ?').run(new Date(now - 7 * 86_400_000).toISOString().slice(0, 10));
   }
 
   close(): void { this.db.close(); }

@@ -9,7 +9,7 @@ import type { Store } from './db.js';
 import { ClientMessage } from './schemas.js';
 import { RateLimiter, hashToken, isSameOrigin, readDeviceToken } from './security.js';
 
-interface Conn { ws: WebSocket; deviceId: string; familyId: string; alive: boolean }
+interface Conn { ws: WebSocket; deviceId: string; familyId: string; role: string; tokenHash: string; alive: boolean }
 
 const isApproved = (store: Store, id: string) => store.device(id)?.approved === 1;
 
@@ -18,6 +18,7 @@ export class Hub {
   private conns = new Set<Conn>();
   private msgLimit = new RateLimiter(60, 1000); // per device: 60 messages per second
   private heartbeat: NodeJS.Timeout;
+  private expiry: NodeJS.Timeout;
 
   constructor(private store: Store, private cfg: Config) {
     this.heartbeat = setInterval(() => {
@@ -27,6 +28,17 @@ export class Hub {
         c.ws.ping();
       }
     }, 20_000);
+    // Sign-ins and guest links end on time even while connected.
+    this.expiry = setInterval(() => this.sweep(), 15_000);
+  }
+
+  /** Closes connections whose access ended: a guest link ran out, or a parent was signed out. */
+  sweep(): void {
+    for (const c of [...this.conns]) {
+      if (this.store.deviceByToken(c.tokenHash)) continue;
+      const still = this.store.device(c.deviceId);
+      c.ws.close(still?.role === 'parent' ? 4002 : 4001, still?.role === 'parent' ? 'signed-out' : 'removed');
+    }
   }
 
   attach(server: Server): void {
@@ -41,11 +53,12 @@ export class Hub {
     if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') return reject(404, 'Not Found');
     if (!isSameOrigin(req, this.cfg)) return reject(403, 'Forbidden');
     const token = readDeviceToken(req, this.cfg);
-    const device = token ? this.store.deviceByToken(hashToken(token)) : undefined;
+    const tokenHash = token ? hashToken(token) : '';
+    const device = token ? this.store.deviceByToken(tokenHash) : undefined;
     if (!device) return reject(401, 'Unauthorized');
 
     this.wss.handleUpgrade(req, socket, head, (ws) => {
-      const conn: Conn = { ws, deviceId: device.id, familyId: device.family_id, alive: true };
+      const conn: Conn = { ws, deviceId: device.id, familyId: device.family_id, role: device.role, tokenHash, alive: true };
       this.conns.add(conn);
       this.store.touch(device.id);
       ws.on('pong', () => { conn.alive = true; });
@@ -69,11 +82,20 @@ export class Hub {
     const { to, data } = msg.data;
     // Devices waiting for a parent's approval can neither send nor receive signals.
     if (!isApproved(this.store, conn.deviceId) || !isApproved(this.store, to)) return;
+    // A guest talks only to the baby screens it was given, and only those baby screens talk to it.
+    if (conn.role === 'guest' && !this.guestMay(conn.deviceId, to)) return;
+    if (this.store.device(to)?.role === 'guest' && !this.guestMay(to, conn.deviceId)) return;
     // Relay only inside the sender's family. The payload is end-to-end signed;
     // the server cannot forge or alter it without detection.
     for (const c of this.conns) {
       if (c.deviceId === to && c.familyId === conn.familyId) this.send(c.ws, { t: 'signal', from: conn.deviceId, data });
     }
+  }
+
+  private guestMay(guestId: string, other: string): boolean {
+    const share = this.store.shareByDevice(guestId);
+    if (!share || share.expires_at <= Date.now()) return false;
+    return (JSON.parse(share.baby_ids) as string[]).includes(other);
   }
 
   private send(ws: WebSocket, msg: ServerMessage): void {
@@ -88,17 +110,24 @@ export class Hub {
     this.notifyFamily(familyId, { t: 'presence', online: this.online(familyId) });
   }
 
+  /** Tells the family's devices something changed. Guests hear only about presence and device changes. */
   notifyFamily(familyId: string, msg: ServerMessage): void {
-    for (const c of this.conns) if (c.familyId === familyId) this.send(c.ws, msg);
+    const guestOk = msg.t === 'presence' || msg.t === 'devices-changed';
+    for (const c of this.conns) if (c.familyId === familyId && (c.role !== 'guest' || guestOk)) this.send(c.ws, msg);
   }
 
   notifyDevice(deviceId: string, msg: ServerMessage): void {
     for (const c of this.conns) if (c.deviceId === deviceId) this.send(c.ws, msg);
   }
 
-  /** Closes every connection of a removed device (close code 4001 tells it it was removed). */
+  /**
+   * Closes every connection of a device. 4001 tells it it was removed (it wipes its keys);
+   * 4002 tells a parent it was signed out (it keeps its key, so signing in again restores it).
+   */
   disconnectDevice(deviceId: string): void {
-    for (const c of this.conns) if (c.deviceId === deviceId) c.ws.close(4001, 'removed');
+    const still = this.store.device(deviceId);
+    const signedOut = still?.role === 'parent';
+    for (const c of this.conns) if (c.deviceId === deviceId) c.ws.close(signedOut ? 4002 : 4001, signedOut ? 'signed-out' : 'removed');
   }
 
   disconnectFamily(familyId: string): void {
@@ -107,6 +136,7 @@ export class Hub {
 
   close(): void {
     clearInterval(this.heartbeat);
+    clearInterval(this.expiry);
     for (const c of this.conns) c.ws.terminate();
     this.wss.close();
   }
