@@ -9,7 +9,7 @@
 import {
   generateDeviceKey, guestSecretFrom, importGuestKey, guestFragment, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
 } from '../../shared/crypto.js';
-import type { DeviceInfo, GuestOpenResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
+import type { DeviceInfo, GuestOpenResponse, GuestPermission, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
 import { api } from './api.js';
 import { kv, requestPersistence } from './store.js';
 
@@ -46,7 +46,8 @@ async function pin(entries: RosterEntry[]): Promise<void> {
 
 /**
  * Works out which family devices this device can trust, and pins newly verified ones.
- * Guests are trusted only through a parent's guest signature that names their end time, and
+ * Guests are trusted only through a parent's guest signature that names their end time and what
+ * they may do (so a server cannot add to it), and
  * only until then; they are never pinned.
  */
 export async function resolveTrust(me: MeResponse, identity: Identity, now = Date.now()): Promise<FamilyDevice[]> {
@@ -84,7 +85,7 @@ export async function resolveTrust(me: MeResponse, identity: Identity, now = Dat
     for (const e of d.endorsements) {
       const signer = ok.get(e.signer);
       if (signer?.role !== 'parent') continue;
-      if (await verify(signer.pub, statements.guest(me.device.familyId, d.id, d.pub, d.expiresAt), e.sig)) { ok.set(d.id, d); break; }
+      if (await verify(signer.pub, statements.guest(me.device.familyId, d.id, d.pub, d.expiresAt, d.allow ?? []), e.sig)) { ok.set(d.id, d); break; }
     }
   }
   return me.devices.map((d) => ({ ...d, trusted: ok.has(d.id) }));
@@ -227,10 +228,10 @@ export interface GuestLink { url: string; deviceId: string; expiresAt: number }
  * parent signs "this key may watch until T"; the private part rides in the link's #fragment,
  * which browsers never send to a server. The baby screens check the signature and the time.
  */
-export async function createGuestLink(identity: Identity, familyId: string, devices: FamilyDevice[], babyIds: string[], label: string, minutes: number): Promise<GuestLink> {
+export async function createGuestLink(identity: Identity, familyId: string, devices: FamilyDevice[], babyIds: string[], label: string, minutes: number, allow: GuestPermission[] = []): Promise<GuestLink> {
   const { key, d } = await newGuestKey();
   const expiresAt = Date.now() + minutes * 60_000;
-  const sig = await sign(identity.privateKey, statements.guest(familyId, key.id, key.pub, expiresAt));
+  const sig = await sign(identity.privateKey, statements.guest(familyId, key.id, key.pub, expiresAt, allow));
   const { lookupId, macKey } = await inviteKeys('guest/' + d);
   const me = devices.find((x) => x.id === identity.id);
   const roster: RosterEntry[] = devices
@@ -238,7 +239,7 @@ export async function createGuestLink(identity: Identity, familyId: string, devi
     .map((x) => ({ id: x.id, pub: x.pub, role: x.role }));
   if (me) roster.push({ id: me.id, pub: me.pub, role: 'parent' });
   const rosterMac = await mac(macKey, statements.roster(familyId, 'guest', roster));
-  const r = await api.createShare({ lookupId, pub: key.pub, sig, label, minutes, expiresAt, roster, rosterMac });
+  const r = await api.createShare({ lookupId, pub: key.pub, sig, label, minutes, expiresAt, roster, rosterMac, allow });
   return { url: `${location.origin}/guest#${guestFragment(d)}`, deviceId: r.deviceId, expiresAt: r.expiresAt };
 }
 

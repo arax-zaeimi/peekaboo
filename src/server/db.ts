@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
 import type {
-  DeviceInfo, FamilySettings, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo,
+  DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo,
 } from '../shared/protocol.js';
 import type { Vault } from './vault.js';
 
@@ -62,6 +62,8 @@ export interface ShareRow {
   created_by: string | null;
   created_at: number;
   expires_at: number;
+  /** JSON list of GuestPermission. */
+  allow: string;
 }
 
 const DEFAULT_SETTINGS: FamilySettings = { sessionDays: 30, guestMinutes: 60, ai: false };
@@ -223,6 +225,13 @@ export class Store {
       const problems = this.db.prepare('PRAGMA foreign_key_check').all();
       if (problems.length) throw new Error('Database migration left broken references.');
     }
+    if (version < 3) {
+      // Version 3: what a guest may do besides watching.
+      this.tx(() => {
+        this.db.exec("ALTER TABLE shares ADD COLUMN allow TEXT NOT NULL DEFAULT '[]'");
+        this.db.exec('PRAGMA user_version = 3');
+      });
+    }
   }
 
   tx<T>(fn: () => T): T {
@@ -264,15 +273,16 @@ export class Store {
   }
 
   familyDevices(familyId: string): DeviceInfo[] {
-    const rows = this.db.prepare(`SELECT d.id, d.role, d.name, d.pub, d.approved, d.created_at, d.last_seen, d.expires_at, d.agent, a.name AS account_name
-      FROM devices d LEFT JOIN accounts a ON a.id = d.account_id
+    const rows = this.db.prepare(`SELECT d.id, d.role, d.name, d.pub, d.approved, d.created_at, d.last_seen, d.expires_at, d.agent, a.name AS account_name, s.allow
+      FROM devices d LEFT JOIN accounts a ON a.id = d.account_id LEFT JOIN shares s ON s.device_id = d.id
       WHERE d.family_id = ? AND (d.role != 'guest' OR d.expires_at > ?) ORDER BY d.created_at`)
-      .all(familyId, Date.now()) as { id: string; role: Role; name: string; pub: string; approved: number; created_at: number; last_seen: number | null; expires_at: number | null; agent: string | null; account_name: string | null }[];
+      .all(familyId, Date.now()) as { id: string; role: Role; name: string; pub: string; approved: number; created_at: number; last_seen: number | null; expires_at: number | null; agent: string | null; account_name: string | null; allow: string | null }[];
     const ends = this.db.prepare(`SELECT e.device_id, e.signer_id, e.sig FROM endorsements e
       JOIN devices d ON d.id = e.device_id WHERE d.family_id = ?`).all(familyId) as { device_id: string; signer_id: string; sig: string }[];
     return rows.map((r) => ({
       id: r.id, role: r.role, name: r.name, pub: r.pub, approved: r.approved === 1, createdAt: r.created_at, lastSeen: r.last_seen,
       expiresAt: r.expires_at, agent: r.agent, accountName: r.account_name,
+      ...(r.role === 'guest' ? { allow: JSON.parse(r.allow ?? '[]') as GuestPermission[] } : {}),
       endorsements: ends.filter((e) => e.device_id === r.id).map((e) => ({ signer: e.signer_id, sig: e.sig })),
     }));
   }
@@ -420,15 +430,15 @@ export class Store {
   }
 
   // ======================= guest share links =======================
-  createShare(s: { lookupId: string; familyId: string; device: { id: string; pub: string; tokenHash: string }; label: string; roster: RosterEntry[]; rosterMac: string; babyIds: string[]; createdBy: string; endorsement: string; expiresAt: number }): void {
+  createShare(s: { lookupId: string; familyId: string; device: { id: string; pub: string; tokenHash: string }; label: string; roster: RosterEntry[]; rosterMac: string; babyIds: string[]; createdBy: string; endorsement: string; expiresAt: number; allow: GuestPermission[] }): void {
     const now = Date.now();
     this.tx(() => {
       this.db.prepare(`INSERT INTO devices (id, family_id, role, name, pub, approved, token_hash, created_at, expires_at)
         VALUES (?, ?, 'guest', ?, ?, 1, ?, ?, ?)`).run(s.device.id, s.familyId, s.label, s.device.pub, s.device.tokenHash, now, s.expiresAt);
       this.db.prepare('INSERT INTO endorsements (device_id, signer_id, sig, created_at) VALUES (?, ?, ?, ?)').run(s.device.id, s.createdBy, s.endorsement, now);
-      this.db.prepare(`INSERT INTO shares (lookup_id, family_id, device_id, label, roster, roster_mac, baby_ids, created_by, created_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(s.lookupId, s.familyId, s.device.id, s.label, JSON.stringify(s.roster), s.rosterMac, JSON.stringify(s.babyIds), s.createdBy, now, s.expiresAt);
+      this.db.prepare(`INSERT INTO shares (lookup_id, family_id, device_id, label, roster, roster_mac, baby_ids, created_by, created_at, expires_at, allow)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(s.lookupId, s.familyId, s.device.id, s.label, JSON.stringify(s.roster), s.rosterMac, JSON.stringify(s.babyIds), s.createdBy, now, s.expiresAt, JSON.stringify(s.allow));
     });
   }
 
@@ -449,7 +459,7 @@ export class Store {
   familyShares(familyId: string): ShareInfo[] {
     const rows = this.db.prepare(`SELECT s.*, d.name AS creator FROM shares s LEFT JOIN devices d ON d.id = s.created_by
       WHERE s.family_id = ? AND s.expires_at > ? ORDER BY s.created_at DESC`).all(familyId, Date.now()) as unknown as (ShareRow & { creator: string | null })[];
-    return rows.map((r) => ({ deviceId: r.device_id, label: r.label, createdAt: r.created_at, expiresAt: r.expires_at, createdBy: r.creator, babyIds: JSON.parse(r.baby_ids) as string[] }));
+    return rows.map((r) => ({ deviceId: r.device_id, label: r.label, createdAt: r.created_at, expiresAt: r.expires_at, createdBy: r.creator, babyIds: JSON.parse(r.baby_ids) as string[], allow: JSON.parse(r.allow) as GuestPermission[] }));
   }
 
   /** Guest devices whose time is up (to disconnect them). */

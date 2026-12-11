@@ -153,8 +153,13 @@ export const statements = {
   roster: (familyId: string, role: string, roster: unknown) => ({ t: 'roster/v1', familyId, role, roster }),
   join: (lookupId: string, id: string, pub: string, role: string) => ({ t: 'join/v1', lookupId, id, pub, role }),
   endorse: (familyId: string, id: string, pub: string, role: string) => ({ t: 'endorse/v1', familyId, id, pub, role }),
-  /** A parent lets a guest key watch until `exp` (ms). Baby screens check the time themselves. */
-  guest: (familyId: string, id: string, pub: string, exp: number) => ({ t: 'guest/v1', familyId, id, pub, exp }),
+  /**
+   * A parent lets a guest key watch until `exp` (ms), and do the extra things in `allow`.
+   * Baby screens check the time and the list themselves. A view-only link keeps the v1 form.
+   */
+  guest: (familyId: string, id: string, pub: string, exp: number, allow: readonly string[] = []) => (allow.length
+    ? { t: 'guest/v2', familyId, id, pub, exp, allow: [...new Set(allow)].sort() }
+    : { t: 'guest/v1', familyId, id, pub, exp }),
   sdp: (from: string, to: string, session: string, type: string, sdp: string, ts: number) =>
     ({ t: 'sdp/v1', from, to, session, type, sdp, ts }),
 };

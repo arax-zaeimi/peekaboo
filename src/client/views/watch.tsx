@@ -3,7 +3,7 @@ import {
   SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { stageFor, type Ambient, type BabyStatus, type Mode } from '../../shared/protocol';
+import { stageFor, type Ambient, type BabyStatus, type GuestPermission, type Mode } from '../../shared/protocol';
 import { ALL_SCENES } from '@/baby/scenes';
 import { toast } from '@/components/toaster';
 import { Badge } from '@/components/ui/badge';
@@ -33,9 +33,12 @@ const alertText = (k: AlertKind) => {
 interface Photo { url: string; blob: Blob; at: Date }
 interface LogEntry { at: Date; kind: AlertKind; urgent: boolean }
 
-/** `guest`: a view-only shared view. No talking, camera, photos or changes to the baby screen. */
+/**
+ * `guest`: a shared view. It never shows its own camera on the baby screen or changes the age;
+ * talking, photos and changing the screen only if the parent's link allows (the baby screen checks too).
+ */
 export function Watch({ session: s, babyId, approvals, guest }: {
-  session: Session; babyId: string; approvals?: ReactNode; guest?: { endsAt: number; back?: ReactNode };
+  session: Session; babyId: string; approvals?: ReactNode; guest?: { endsAt: number; back?: ReactNode; allow: GuestPermission[] };
 }) {
   const t = useT();
   const baby = s.trustedPeer(babyId);
@@ -55,6 +58,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const [showing, setShowing] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [viewing, setViewing] = useState<Photo | null>(null);
+  /** Parents can do everything; a guest only what its link allows. */
+  const may = (k: GuestPermission) => !guest || guest.allow.includes(k);
   const [snapping, setSnapping] = useState(false);
   const [flash, setFlash] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -97,6 +102,20 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   };
   const alertRef = useRef(alertNow);
   alertRef.current = alertNow;
+
+  /**
+   * Full screen for the video and its controls. iPhones only let a video itself go full screen,
+   * in the system player, so that is the fallback (also for older Safari's prefixed version).
+   */
+  const fullScreen = () => {
+    const box = videoBox.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    const v = feed.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    const own = () => { try { v?.webkitEnterFullscreen?.(); } catch { /* not ready yet */ } };
+    if (document.fullscreenElement) { void document.exitFullscreen().catch(() => {}); return; }
+    if (box?.requestFullscreen && document.fullscreenEnabled) { box.requestFullscreen().catch(own); return; }
+    if (box?.webkitRequestFullscreen) { box.webkitRequestFullscreen(); return; }
+    own();
+  };
 
   /** Turns sound on from a tap, which browsers accept as permission to play it. */
   const unmute = () => {
@@ -301,16 +320,16 @@ export function Watch({ session: s, babyId, approvals, guest }: {
             </div>
             <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-10 sm:gap-2 sm:p-3">
               <Tool on={!muted} onClick={() => { if (muted) unmute(); else setMuted(true); }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
-              {!guest && <>
+              {may('talk') && (
               <Tool
                 on={talking} icon={<MicIcon />} label={talking ? t.watch.tools.talking : t.watch.tools.holdToTalk}
                 onPointerDown={(e) => { e.preventDefault(); talk(true); }}
                 onPointerUp={() => talking && talk(false)} onPointerLeave={() => talking && talk(false)} onPointerCancel={() => talking && talk(false)}
               />
-              <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />
-              <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />
-              </>}
-              <Tool onClick={() => { videoBox.current?.requestFullscreen?.().catch(() => {}); }} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
+              )}
+              {!guest && <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />}
+              {may('photo') && <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />}
+              <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
           </div>
 
@@ -340,8 +359,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
         </section>
 
         <aside className="grid content-start gap-5">
-          {guest && <p className="text-muted-foreground bg-card shadow-soft rounded-2xl border p-4 text-sm">{t.hub.guest.viewOnly}</p>}
-          {!guest && <Card>
+          {guest && <p className="text-muted-foreground bg-card shadow-soft rounded-2xl border p-4 text-sm">{guest.allow.length ? t.hub.guest.chosen : t.hub.guest.viewOnly}</p>}
+          {may('screen') && <Card>
             <CardHeader><CardTitle>{t.watch.screen}</CardTitle></CardHeader>
             <CardContent className="grid gap-5">
               <ToggleGroup type="single" value={st?.mode ?? ''} onValueChange={(v) => v && send({ type: 'mode', mode: v as Mode })} aria-label={t.baby.modeAria} disabled={!st}>
@@ -358,14 +377,14 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               {st && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
                 <Button variant="outline" size="sm" className="-mt-2 justify-self-start" onClick={() => send({ type: 'extend' })}>{t.watch.tenMore}</Button>
               )}
-              <div className="grid gap-2">
+              {!guest && <div className="grid gap-2">
                 <Label>{t.watch.age} <span className="text-primary">{t.age(months)}</span></Label>
                 <Slider
                   min={0} max={36} step={1} value={[months]} disabled={!st} aria-label={t.babySetup.ageAria}
                   onValueChange={(v) => setAge(v[0]!)} onValueCommit={(v) => { send({ type: 'age', months: v[0]! }); setTimeout(() => setAge(null), 1500); }}
                 />
                 <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
-              </div>
+              </div>}
               <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold">{t.watch.scenes} <span className="text-muted-foreground text-sm font-medium">{t.watch.scenesFor(sceneList.length, (stageId && t.stages[stageId]?.label) || t.watch.thisAge)}</span></h3>

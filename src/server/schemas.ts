@@ -108,6 +108,8 @@ export const CreateShare = z.object({
   expiresAt: z.number().int(),
   roster: z.array(z.object({ id: DeviceId, pub: PubKey, role: Role }).strict()).min(1).max(10),
   rosterMac: Mac,
+  /** What the guest may do besides watching; covered by `sig`. */
+  allow: z.array(z.enum(['screen', 'talk', 'photo'])).max(3).refine((a) => new Set(a).size === a.length).default([]),
 }).strict();
 
 export const OpenShare = z.object({ lookupId: LookupId }).strict();
