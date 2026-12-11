@@ -1,6 +1,6 @@
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../../shared/care.js';
 import type {
-  AccountInfo, FamilySettings, GuestOpenResponse, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
+  AccountInfo, FamilySettings, GuestOpenResponse, GuestPermission, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
   ServerFeatures, ShareInfo,
 } from '../../shared/protocol.js';
 
@@ -72,7 +72,7 @@ export const api = {
   saveSettings: (s: FamilySettings) => call<{ settings: FamilySettings }>('POST', '/api/settings', s),
   signOutDevice: (deviceId: string) => call('POST', '/api/devices/sign-out', { deviceId }),
   endOthers: () => call<{ ended: number }>('POST', '/api/sessions/end-others', {}),
-  createShare: (b: { lookupId: string; pub: string; sig: string; label: string; minutes: number; expiresAt: number; roster: RosterEntry[]; rosterMac: string }) =>
+  createShare: (b: { lookupId: string; pub: string; sig: string; label: string; minutes: number; expiresAt: number; roster: RosterEntry[]; rosterMac: string; allow: GuestPermission[] }) =>
     call<{ deviceId: string; expiresAt: number }>('POST', '/api/shares', b),
   shares: () => call<{ shares: ShareInfo[] }>('GET', '/api/shares'),
   revokeShare: (deviceId: string) => call('POST', '/api/shares/revoke', { deviceId }),

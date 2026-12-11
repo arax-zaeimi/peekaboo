@@ -6,11 +6,14 @@
 // its pinned public key. A relay or server in the middle therefore cannot
 // read, alter or redirect the call.
 import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
-import type { BabyCommand, BabyMessage, BabyStatus, PhotoChunk, Role, SignalData } from '../../shared/protocol.js';
+import { guestMaySend, type BabyCommand, type BabyMessage, type BabyStatus, type GuestPermission, type PhotoChunk, type Role, type SignalData } from '../../shared/protocol.js';
 import type { Signaling } from './signaling.js';
 
-/** `until`: for a guest, when its parent-signed permission ends (checked here, not just by the server). */
-export interface Peer { id: string; pub: string; role: Role; until?: number }
+/**
+ * `until`: for a guest, when its parent-signed permission ends (checked here, not just by the server).
+ * `allow`: for a guest, what that same signature lets it do besides watching.
+ */
+export interface Peer { id: string; pub: string; role: Role; until?: number; allow?: GuestPermission[] }
 
 /** May this peer watch a baby screen right now? Parents always; guests until their signed end time. */
 export function mayWatch(p: Peer | undefined, now = Date.now()): p is Peer {
@@ -286,8 +289,9 @@ async function limitScreen(sender: RTCRtpSender, track: MediaStreamTrack): Promi
 interface BabySession {
   pc: RTCPeerConnection;
   parentId: string;
-  /** A view-only guest: no commands, no voice or video into the room. */
+  /** A guest: only what its parent-signed link allows, never video into the room. */
   guest: boolean;
+  allow: GuestPermission[];
   dc: RTCDataChannel | null;
   remote: MediaStream;
   ready: boolean;
@@ -356,18 +360,23 @@ export class BabyHost {
 
     const pc = new RTCPeerConnection(await this.ice());
     const guest = parent.role === 'guest';
-    const s: BabySession = { pc, parentId: parent.id, guest, dc: null, remote: new MediaStream(), ready: false, queue: [] };
+    const allow = guest ? parent.allow ?? [] : [];
+    const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), ready: false, queue: [] };
     this.sessions.set(d.session, s);
     pc.ontrack = (e) => {
-      if (guest) { e.track.stop(); return; } // a guest only watches
+      // A guest's voice plays only if its link allows talking; its camera never does.
+      if (guest && (e.track.kind !== 'audio' || !allow.includes('talk'))) { e.track.stop(); return; }
       s.remote.addTrack(e.track);
       this.ev.remote(d.session, s.remote);
     };
     pc.ondatachannel = (e) => {
       s.dc = e.channel;
       e.channel.onmessage = (m) => {
-        if (guest) return; // guests cannot change anything on the baby screen
-        try { this.ev.command(JSON.parse(String(m.data)) as BabyCommand, d.session); } catch { /* ignore */ }
+        try {
+          const cmd = JSON.parse(String(m.data)) as BabyCommand;
+          if (guest && !guestMaySend(allow, cmd)) return; // only what the parent allowed
+          this.ev.command(cmd, d.session);
+        } catch { /* ignore */ }
       };
     };
     pc.onicecandidate = (e) => {

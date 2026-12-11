@@ -5,6 +5,20 @@ export type Role = 'parent' | 'baby' | 'guest';
 
 export interface RosterEntry { id: string; pub: string; role: Role }
 
+/**
+ * What a guest may do besides watching, chosen by the parent who shares the link:
+ * screen: change the baby screen (play, rest or sleep, pictures, sounds, volume);
+ * talk: hold to talk; photo: take photos.
+ */
+export type GuestPermission = 'screen' | 'talk' | 'photo';
+export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'photo'];
+
+/** The baby screen commands each guest permission allows. A guest never changes the age or shows its camera. */
+export function guestMaySend(allow: readonly GuestPermission[], cmd: { type: string }): boolean {
+  if (cmd.type === 'photo') return allow.includes('photo');
+  return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume'].includes(cmd.type);
+}
+
 export interface DeviceInfo {
   id: string;
   role: Role;
@@ -21,6 +35,8 @@ export interface DeviceInfo {
   agent: string | null;
   /** Name of the parent account signed in on this device, if any. */
   accountName: string | null;
+  /** Guests only: what the parent allowed besides watching (covered by the parent's signature). */
+  allow?: GuestPermission[];
 }
 
 export interface AccountInfo {
@@ -56,6 +72,7 @@ export interface ShareInfo {
   expiresAt: number;
   createdBy: string | null;
   babyIds: string[];
+  allow: GuestPermission[];
 }
 
 export interface GuestOpenResponse {
@@ -66,6 +83,8 @@ export interface GuestOpenResponse {
   rosterMac: string;
   /** The guest key's private part travels in the link; its public part is confirmed here. */
   guest: { id: string; pub: string };
+  /** What the parent allowed besides watching. The baby screens check this against the parent's signature. */
+  allow: GuestPermission[];
 }
 
 export interface MeResponse {

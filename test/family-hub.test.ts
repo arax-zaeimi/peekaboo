@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { b64u, generateDeviceKey, guestFragment, guestSecretFrom, inviteKeys, mac, randomId, sign, statements } from '../src/shared/crypto.js';
-import type { GuestOpenResponse, MeResponse } from '../src/shared/protocol.js';
+import { b64u, generateDeviceKey, guestFragment, guestSecretFrom, inviteKeys, mac, randomId, sign, statements, verify } from '../src/shared/crypto.js';
+import { guestMaySend, type GuestOpenResponse, type MeResponse } from '../src/shared/protocol.js';
 import { ageOf, percentile, summarize, valueAtZ, type Entry } from '../src/shared/care.js';
 import { VACCINE_SCHEDULE, MILESTONES } from '../src/shared/care-content.js';
 import { totpNow, verifyGoogleIdToken, passwordProblem, agentLabel } from '../src/server/auth.js';
@@ -210,7 +210,7 @@ describe('sessions', () => {
 });
 
 /** A parent shares a baby screen with a guest, the way the app does. */
-async function share(parent: Client, familyId: string, baby: Client, minutes = 60, opts: { expiresAt?: number; badSig?: boolean } = {}) {
+async function share(parent: Client, familyId: string, baby: Client, minutes = 60, opts: { expiresAt?: number; badSig?: boolean; allow?: string[]; signedAllow?: string[] } = {}) {
   const kp = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
   const pub = b64u(await crypto.webcrypto.subtle.exportKey('raw', kp.publicKey));
   const jwk = await crypto.webcrypto.subtle.exportKey('jwk', kp.privateKey);
@@ -218,15 +218,53 @@ async function share(parent: Client, familyId: string, baby: Client, minutes = 6
   const guestId = await id(pub);
   const expiresAt = opts.expiresAt ?? Date.now() + minutes * 60_000;
   const signer = opts.badSig ? (await generateDeviceKey()).privateKey : parent.key.privateKey;
-  const sig = await sign(signer, statements.guest(familyId, guestId, pub, expiresAt));
+  const sig = await sign(signer, statements.guest(familyId, guestId, pub, expiresAt, opts.signedAllow ?? opts.allow ?? []));
   const { lookupId, macKey } = await inviteKeys('guest/' + jwk.d);
   const roster = [{ id: baby.key.id, pub: baby.key.pub, role: 'baby' as const }, { id: parent.key.id, pub: parent.key.pub, role: 'parent' as const }];
   const rosterMac = await mac(macKey, statements.roster(familyId, 'guest', roster));
-  const r = await parent.req('POST', '/api/shares', { lookupId, pub, sig, label: 'Grandma', minutes, expiresAt, roster, rosterMac });
+  const r = await parent.req('POST', '/api/shares', { lookupId, pub, sig, label: 'Grandma', minutes, expiresAt, roster, rosterMac, ...(opts.allow ? { allow: opts.allow } : {}) });
   return { r, lookupId, guestId, pub };
 }
 
 describe('guest links', () => {
+  it('carries what the parent allowed, only as signed', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    const s = await share(parent, familyId, baby, 60, { allow: ['talk', 'screen'] });
+    expect(s.r.status).toBe(200);
+    const open = await new Client().req<GuestOpenResponse>('POST', '/api/guest/open', { lookupId: s.lookupId });
+    expect(open.data.allow).toEqual(['screen', 'talk']);
+    // The baby screen sees the list next to the parent's signature, and checks the two match.
+    const seen = (await baby.req<MeResponse>('GET', '/api/me')).data.devices.find((d) => d.id === s.guestId)!;
+    expect(seen.allow).toEqual(['screen', 'talk']);
+    const g = seen.endorsements[0]!;
+    expect(await verify(parent.key.pub, statements.guest(familyId, s.guestId, seen.pub, seen.expiresAt!, seen.allow), g.sig)).toBe(true);
+    expect(await verify(parent.key.pub, statements.guest(familyId, s.guestId, seen.pub, seen.expiresAt!, ['screen', 'talk', 'photo']), g.sig)).toBe(false);
+    expect(await verify(parent.key.pub, statements.guest(familyId, s.guestId, seen.pub, seen.expiresAt!), g.sig)).toBe(false);
+    expect((await parent.req<{ shares: { allow: string[] }[] }>('GET', '/api/shares')).data.shares[0]!.allow).toEqual(['screen', 'talk']);
+  });
+
+  it('refuses permissions the parent did not sign, unknown ones, and repeats', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    expect((await share(parent, familyId, baby, 60, { allow: ['photo'], signedAllow: [] })).r.status).toBe(400);
+    expect((await share(parent, familyId, baby, 60, { allow: ['admin'] })).r.status).toBe(400);
+    expect((await share(parent, familyId, baby, 60, { allow: ['talk', 'talk'] })).r.status).toBe(400);
+    const plain = await share(parent, familyId, baby);
+    expect(plain.r.status).toBe(200);
+    expect((await new Client().req<GuestOpenResponse>('POST', '/api/guest/open', { lookupId: plain.lookupId })).data.allow).toEqual([]);
+  });
+
+  it('lets a guest send only the commands its link allows', () => {
+    expect(guestMaySend([], { type: 'scene' })).toBe(false);
+    expect(guestMaySend(['screen'], { type: 'scene' })).toBe(true);
+    expect(guestMaySend(['screen'], { type: 'volume' })).toBe(true);
+    expect(guestMaySend(['screen'], { type: 'age' })).toBe(false);
+    expect(guestMaySend(['screen', 'talk', 'photo'], { type: 'show-parent' })).toBe(false);
+    expect(guestMaySend(['screen'], { type: 'photo' })).toBe(false);
+    expect(guestMaySend(['photo'], { type: 'photo' })).toBe(true);
+  });
+
   it('lets a guest watch one baby screen, and nothing else', async () => {
     const { parent, familyId } = await newParent();
     const { dev: baby } = await pair(parent, familyId, 'baby');

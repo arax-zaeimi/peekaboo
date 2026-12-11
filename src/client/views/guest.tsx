@@ -11,6 +11,7 @@ import { errorText } from '@/lib/device';
 import { useNow, useSession } from '@/lib/hooks';
 import { openGuestLink } from '@/lib/identity';
 import { Session } from '@/lib/session';
+import type { GuestPermission } from '../../shared/protocol';
 import { Watch } from './watch';
 
 type State =
@@ -18,7 +19,7 @@ type State =
   | { k: 'bad'; error: string }
   | { k: 'already' }
   | { k: 'ended' }
-  | { k: 'ready'; session: Session; label: string; endsAt: number };
+  | { k: 'ready'; session: Session; label: string; endsAt: number; allow: GuestPermission[] };
 
 const KEY = 'pkb.guest';
 
@@ -42,7 +43,7 @@ export function GuestApp({ d }: { d: string }) {
         const end = () => { sessionStorage.removeItem(KEY); session?.close(); if (!dead) setState({ k: 'ended' }); };
         session.onRemoved = end;
         session.onSignedOut = end;
-        if (!dead) setState({ k: 'ready', session, label: info.label, endsAt: info.expiresAt });
+        if (!dead) setState({ k: 'ready', session, label: info.label, endsAt: info.expiresAt, allow: info.allow ?? [] });
       } catch (e) {
         sessionStorage.removeItem(KEY);
         if (dead) return;
@@ -58,7 +59,7 @@ export function GuestApp({ d }: { d: string }) {
     case 'bad': return <Notice icon={<Link2OffIcon />} title={t.hub.guest.badTitle} body={state.error} />;
     case 'already': return <Notice icon={<TabletIcon />} title={t.hub.guest.alreadyTitle} body={t.hub.guest.alreadyBody} home />;
     case 'ended': return <Ended />;
-    case 'ready': return <GuestView session={state.session} label={state.label} endsAt={state.endsAt} onEnd={() => { sessionStorage.removeItem(KEY); state.session.close(); setState({ k: 'ended' }); }} />;
+    case 'ready': return <GuestView session={state.session} label={state.label} endsAt={state.endsAt} allow={state.allow} onEnd={() => { sessionStorage.removeItem(KEY); state.session.close(); setState({ k: 'ended' }); }} />;
   }
 }
 
@@ -80,7 +81,7 @@ function Notice({ icon, title, body, home }: { icon: React.ReactNode; title: str
   );
 }
 
-function GuestView({ session, label, endsAt, onEnd }: { session: Session; label: string; endsAt: number; onEnd: () => void }) {
+function GuestView({ session, label, endsAt, allow, onEnd }: { session: Session; label: string; endsAt: number; allow: GuestPermission[]; onEnd: () => void }) {
   const t = useT();
   const s = useSession(session);
   const [picked, setPicked] = useState<string | null>(null); // not in the #fragment, which holds the link's secret
@@ -93,13 +94,13 @@ function GuestView({ session, label, endsAt, onEnd }: { session: Session; label:
     const back = screens.length > 1
       ? <Button variant="ghost" size="sm" onClick={() => setPicked(null)} aria-label={t.common.back}><ArrowLeftIcon className="flip-rtl" /></Button>
       : undefined;
-    return <Watch key={chosen.id} session={s} babyId={chosen.id} guest={{ endsAt, back }} />;
+    return <Watch key={chosen.id} session={s} babyId={chosen.id} guest={{ endsAt, back, allow }} />;
   }
   return (
     <Centered>
       <div className="grid gap-1">
         <h1 className="text-2xl font-extrabold tracking-tight">{t.hub.guest.title(label)}</h1>
-        <p className="text-muted-foreground">{t.hub.guest.viewOnly}</p>
+        <p className="text-muted-foreground">{allow.length ? t.hub.guest.chosen : t.hub.guest.viewOnly}</p>
       </div>
       <h2 className="font-bold">{t.hub.guest.pick}</h2>
       <div className="grid gap-2">

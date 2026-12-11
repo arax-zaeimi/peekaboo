@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { statements, sign } from '../../shared/crypto';
-import type { GuestMinutes, ShareInfo } from '../../shared/protocol';
+import { GUEST_PERMISSIONS, type GuestMinutes, type GuestPermission, type ShareInfo } from '../../shared/protocol';
 import { Confirm, Empty, Field, PageTitle, SectionTitle, Segmented } from '@/components/kit';
 import { QrCode } from '@/components/qr-code';
 import { toast } from '@/components/toaster';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { clock, digits, Rich, t as msg, timeAgo, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText } from '@/lib/device';
@@ -240,7 +241,7 @@ function Shares({ s, onNew }: { s: Session; onNew: () => void }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{x.label}</span>
                 <span className="text-muted-foreground tnum block text-xs">
-                  {t.hub.monitor.endsIn(clock((x.expiresAt - now) / 1000))}{s.online.has(x.deviceId) ? ` · ${t.home.online}` : ''}
+                  {t.hub.monitor.endsIn(clock((x.expiresAt - now) / 1000))} · {x.allow.length ? x.allow.map((k) => t.hub.monitor.permShort[k]).join(t.watch.listJoin) : t.hub.monitor.watchOnly}{s.online.has(x.deviceId) ? ` · ${t.home.online}` : ''}
                 </span>
               </span>
               <Confirm title={t.hub.monitor.end} body={x.label} action={t.hub.monitor.end} onConfirm={() => end(x.deviceId)}>
@@ -262,13 +263,14 @@ function ShareDialog({ s, open, onClose }: { s: Session; open: boolean; onClose:
   const [label, setLabel] = useState('');
   const [minutes, setMinutes] = useState<GuestMinutes>(s.me.settings?.guestMinutes ?? 60);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [allow, setAllow] = useState<Set<GuestPermission>>(new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [link, setLink] = useState<GuestLink | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setLink(null); setErr(''); setLabel(''); setCopied(false);
+    setLink(null); setErr(''); setLabel(''); setCopied(false); setAllow(new Set());
     setPicked(new Set(screens.map((d) => d.id)));
     setMinutes(s.me.settings?.guestMinutes ?? 60);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -278,7 +280,7 @@ function ShareDialog({ s, open, onClose }: { s: Session; open: boolean; onClose:
     if (!picked.size) { setErr(t.hub.monitor.needScreen); return; }
     setBusy(true);
     setErr('');
-    try { setLink(await createGuestLink(s.identity, s.familyId, s.devices, [...picked], label.trim(), minutes)); }
+    try { setLink(await createGuestLink(s.identity, s.familyId, s.devices, [...picked], label.trim(), minutes, [...allow])); }
     catch (ex) { setErr(errorText(ex)); }
     setBusy(false);
   };
@@ -329,6 +331,20 @@ function ShareDialog({ s, open, onClose }: { s: Session; open: boolean; onClose:
                 </div>
               </Field>
             )}
+            <Field label={t.hub.monitor.canDo}>
+              <div className="grid gap-3">
+                {GUEST_PERMISSIONS.map((k) => (
+                  <label key={k} className="flex items-center gap-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{t.hub.monitor.perm[k]!.title}</span>
+                      <span className="text-muted-foreground block text-xs">{t.hub.monitor.perm[k]!.body}</span>
+                    </span>
+                    <Switch checked={allow.has(k)} onCheckedChange={(v) => setAllow((a) => { const n = new Set(a); if (v) n.add(k); else n.delete(k); return n; })} />
+                  </label>
+                ))}
+                {!allow.size && <p className="text-muted-foreground text-xs">{t.hub.monitor.canDoNone}</p>}
+              </div>
+            </Field>
             {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
             <Button size="xl" type="submit" disabled={busy || !screens.length}>{busy ? t.hub.monitor.creating : t.hub.monitor.create}</Button>
           </form>

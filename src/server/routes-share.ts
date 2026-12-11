@@ -1,11 +1,11 @@
 // Guest links: a parent shares a live view of a baby screen with someone who has no account.
 //
 // The parent's device makes a fresh key pair for the guest and signs "this key may watch
-// until T". The private key travels in the link's #fragment (never sent to the server).
+// until T" (and, if the parent chose, "may also change the screen, talk or take photos"). The private key travels in the link's #fragment (never sent to the server).
 // The baby screen checks that signature and the time itself, so even a misbehaving server
 // cannot extend a guest's access. Parents can end a link at any time.
 import { fingerprint, statements, verify } from '../shared/crypto.js';
-import type { GuestOpenResponse, RosterEntry } from '../shared/protocol.js';
+import type { GuestOpenResponse, GuestPermission, RosterEntry } from '../shared/protocol.js';
 import { HttpError, parse, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
 import { hashToken, newToken, setDeviceCookie } from './security.js';
@@ -26,7 +26,7 @@ export function shareRoutes(d: Deps): Routes {
         if (store.familyShares(me.family_id).length >= MAX_SHARES) throw new HttpError(429, 'Too many open guest links. End some first.');
         const id = await fingerprint(b.pub);
         if (store.deviceExists(id)) throw new HttpError(409, 'Please try again.');
-        if (!(await verify(me.pub, statements.guest(me.family_id, id, b.pub, b.expiresAt), b.sig))) throw new HttpError(400, 'Signature check failed.');
+        if (!(await verify(me.pub, statements.guest(me.family_id, id, b.pub, b.expiresAt, b.allow), b.sig))) throw new HttpError(400, 'Signature check failed.');
         // The roster may list only this family's baby screens and the parent sharing.
         const family = new Map(store.familyDevices(me.family_id).map((x) => [x.id, x]));
         const babyIds: string[] = [];
@@ -38,7 +38,7 @@ export function shareRoutes(d: Deps): Routes {
         if (!babyIds.length) throw new HttpError(400, 'Choose a baby screen to share.');
         store.createShare({
           lookupId: b.lookupId, familyId: me.family_id, device: { id, pub: b.pub, tokenHash: hashToken(newToken()) },
-          label: b.label, roster: b.roster, rosterMac: b.rosterMac, babyIds, createdBy: me.id, endorsement: b.sig, expiresAt: b.expiresAt,
+          label: b.label, roster: b.roster, rosterMac: b.rosterMac, babyIds, createdBy: me.id, endorsement: b.sig, expiresAt: b.expiresAt, allow: [...b.allow].sort(),
         });
         hub.notifyFamily(me.family_id, { t: 'devices-changed' });
         return { deviceId: id, expiresAt: b.expiresAt };
@@ -78,6 +78,7 @@ export function shareRoutes(d: Deps): Routes {
         return {
           familyId: share.family_id, label: share.label, expiresAt: share.expires_at,
           roster: JSON.parse(share.roster) as RosterEntry[], rosterMac: share.roster_mac, guest: { id: dv.id, pub: dv.pub },
+          allow: JSON.parse(share.allow) as GuestPermission[],
         };
       },
     },

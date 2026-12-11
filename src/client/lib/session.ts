@@ -58,7 +58,7 @@ export class Session {
 
   trustedPeer(id: string): Peer | undefined {
     const d = this.devices.find((x) => x.id === id && x.trusted);
-    return d ? { id: d.id, pub: d.pub, role: d.role, until: d.role === 'guest' ? d.expiresAt ?? 0 : undefined } : undefined;
+    return d ? { id: d.id, pub: d.pub, role: d.role, ...(d.role === 'guest' ? { until: d.expiresAt ?? 0, allow: d.allow ?? [] } : {}) } : undefined;
   }
 
   async ice(): Promise<RTCConfiguration> {
