@@ -3,6 +3,7 @@
 // The "parent" role is called «خانواده» (family) here: the people watching are often grandparents.
 // **double stars** mark bold words.
 import type { Messages } from './en';
+import { hubFa } from './hub-fa';
 
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const n = (x: number | string) => String(x).replace(/[0-9]/g, (d) => FA[Number(d)]!);
@@ -10,6 +11,7 @@ const n = (x: number | string) => String(x).replace(/[0-9]/g, (d) => FA[Number(d
 export const fa: Messages = {
   dir: 'rtl',
   brand: 'پیکابو',
+  hub: hubFa,
 
   common: {
     back: 'بازگشت',
@@ -432,6 +434,46 @@ export const fa: Messages = {
       'This invitation could not be verified. Ask for a new code.': 'این دعوت تأیید نشد. یک کد جدید بگیرید.',
       'Signature check failed.': 'بررسی امضا ناموفق بود.',
       'This is the last device in your family. To leave, delete the family instead.': 'این آخرین دستگاه خانواده است. برای خروج، خود خانواده را حذف کنید.',
+      'Check the clock on this device and try again.': 'ساعت این دستگاه را بررسی کنید و دوباره امتحان کنید.',
+      'Choose a baby screen to share.': 'یک صفحهٔ کودک را برای اشتراک انتخاب کنید.',
+      'Invalid JSON.': 'درخواست معتبر نبود.',
+      'Tell us about your baby first.': 'اول از کودکتان بگویید.',
+      'That time is in the future.': 'این زمان در آینده است.',
+      'Type your email exactly to confirm.': 'برای تأیید، ایمیلتان را دقیقاً بنویسید.',
+      'Use Remove for a baby screen.': 'برای صفحهٔ کودک از «حذف» استفاده کنید.',
+      'Enter the code from your two-step app.': 'کد برنامهٔ احراز هویت را وارد کنید.',
+      'That code is not right.': 'این کد درست نیست.',
+      'That email and recovery code do not match.': 'این ایمیل و کد بازیابی با هم جور نیستند.',
+      'That password is not right.': 'این رمز درست نیست.',
+      'Your sign-in has expired. Please sign in again.': 'مدت ورودتان تمام شده. لطفاً دوباره وارد شوید.',
+      'Create an account first.': 'اول یک حساب بسازید.',
+      'Create an account to start as a parent.': 'برای شروع به‌عنوان والد، یک حساب بسازید.',
+      'Cross-site request blocked.': 'این درخواست از سایت دیگری بود و مسدود شد.',
+      'Guests can only watch.': 'مهمان‌ها فقط می‌توانند تماشا کنند.',
+      'Turn on smart insights in Settings first.': 'اول در تنظیمات پیشنهادهای هوشمند را روشن کنید.',
+      'Not found.': 'پیدا نشد.',
+      'That baby is not in your family.': 'این کودک در خانوادهٔ شما نیست.',
+      'That link has already ended.': 'این پیوند قبلاً تمام شده.',
+      'That record is gone. It may have been deleted on another phone.': 'این مورد دیگر نیست. شاید روی گوشی دیگری حذف شده.',
+      'This link has ended. Ask the parents for a new one.': 'این پیوند تمام شده. از والدین پیوند تازه بخواهید.',
+      'Method not allowed.': 'این درخواست مجاز نیست.',
+      'A timer for this is already running.': 'زمان‌سنج این مورد از قبل روشن است.',
+      'An account with this email already exists. Sign in instead.': 'با این ایمیل از قبل حساب ساخته شده. وارد شوید.',
+      'Create an account first, so you can sign in again.': 'اول یک حساب بسازید تا بتوانید دوباره وارد شوید.',
+      'Set a password first, so you can still sign in.': 'اول یک رمز بگذارید تا همچنان بتوانید وارد شوید.',
+      'That is the most babies one family can have here.': 'این بیشترین تعداد کودکی است که یک خانواده اینجا می‌تواند داشته باشد.',
+      'Two-step sign-in is already on.': 'ورود دومرحله‌ای از قبل روشن است.',
+      'That took too long. Please start again.': 'زیاد طول کشید. لطفاً از اول شروع کنید.',
+      'Request too large.': 'درخواست خیلی بزرگ است.',
+      'Expected JSON.': 'درخواست معتبر نبود.',
+      'That is enough questions for today. Smart insights will be back tomorrow.': 'سؤال‌های امروز تمام شد. پیشنهادهای هوشمند فردا برمی‌گردند.',
+      'Too many open guest links. End some first.': 'پیوندهای مهمان باز زیاد است. اول چندتا را تمام کنید.',
+      'Smart insights are not set up on this server yet.': 'پیشنهادهای هوشمند هنوز روی این سرور راه‌اندازی نشده.',
+      'Use at least 10 characters.': 'دست‌کم ۱۰ نویسه استفاده کنید.',
+      'That password is too easy to guess. Try a short sentence.': 'این رمز خیلی راحت حدس زده می‌شود. یک جملهٔ کوتاه امتحان کنید.',
+      'Your password should not contain your email.': 'رمز نباید ایمیلتان را داشته باشد.',
+      'The email or password is not right.': 'ایمیل یا رمز درست نیست.',
+      'Too many tries. Please wait a few minutes and try again.': 'تلاش‌ها زیاد شد. چند دقیقه صبر کنید و دوباره امتحان کنید.',
     },
   },
 };

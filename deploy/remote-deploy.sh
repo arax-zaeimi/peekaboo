@@ -11,6 +11,14 @@ IN="$APP/incoming"
 cd "$APP"
 [[ -f .env ]] || { echo "missing $APP/.env (run the one-time setup first)" >&2; exit 1; }
 
+# The key that encrypts baby records at rest. Made once and never replaced: losing it
+# makes the stored records unreadable, so back up .env along with the data volume.
+if ! grep -qE '^DATA_KEY=[0-9a-f]{64}$' .env; then
+  sed -i '/^DATA_KEY=/d' .env
+  ( umask 077; echo "DATA_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env )
+  echo "Created DATA_KEY in $APP/.env"
+fi
+
 mkdir -p deploy
 install -m 644 "$IN/docker-compose.yml" docker-compose.yml
 install -m 644 "$IN/Caddyfile" deploy/Caddyfile

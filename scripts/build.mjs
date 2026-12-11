@@ -18,6 +18,11 @@ for (const weight of [500, 700, 800]) {
   const fa = `vazirmatn-arabic-${weight}-normal.woff2`;
   fs.copyFileSync(path.join(root, 'node_modules', '@fontsource', 'vazirmatn', 'files', fa), path.join(fontsOut, fa));
 }
+// The parent app's typeface.
+for (const weight of [500, 600, 700, 800]) {
+  const file = `plus-jakarta-sans-latin-${weight}-normal.woff2`;
+  fs.copyFileSync(path.join(root, 'node_modules', '@fontsource', 'plus-jakarta-sans', 'files', file), path.join(fontsOut, file));
+}
 
 // ---- stylesheet ----
 const tailwind = path.join(root, 'node_modules', '@tailwindcss', 'cli', 'dist', 'index.mjs');

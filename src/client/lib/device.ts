@@ -13,7 +13,7 @@ export function deviceKind(): Kind {
 }
 
 /** A first suggestion for a device's name, in the current language (people can change it). */
-export function guessDeviceName(role: 'parent' | 'baby'): string {
+export function guessDeviceName(role: 'parent' | 'baby' | 'guest'): string {
   const m = t().device;
   return role === 'baby' ? m.babyDefault : m.mine(m.kinds[deviceKind()]);
 }

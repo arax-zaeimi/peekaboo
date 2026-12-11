@@ -1,27 +1,37 @@
 # Peekaboo
 
-A private baby monitor and a calm, age-right screen for babies, made for busy parents who are not technical.
+One calm place for everything about your baby, made for busy parents who are not technical: a private baby monitor, the baby log, growth charts, milestones and vaccines, with optional smart insights.
 
-- **Baby screen**: any spare tablet or phone, facing the baby. It shows pictures and sounds picked for the baby's age and sends its camera and microphone to the parents.
-- **Parent devices**: phone or computer. Watch and listen live, get alerts when the baby cries, control the baby screen, talk to the baby, and tap **Show me** to appear full screen on the baby screen (a two-way video call).
+- **Today**: one tap to log a feed (breast with a timer, bottle, solids), sleep (timer), diaper, pumping, temperature, medicine or a note. Shows time since the last feed and diaper, the next nap window for the baby's age, today's totals, a 7-day chart and a timeline. Every parent's phone sees the same log.
+- **Monitor**: any spare tablet or phone becomes a **baby screen** facing the baby. It shows pictures and sounds picked for the baby's age and sends its camera and microphone to the parents. Watch and listen live, get alerts when the baby cries, talk to the baby, take a photo, and tap **Show me** to appear full screen on the baby screen.
+- **Share a live view** with grandparents or a sitter for 15 minutes to 24 hours. They open a link: no account, view only, and you can end it at any time.
+- **Growth**: weight, length and head on the WHO charts with percentiles, and the CDC's milestone checklist for the baby's age.
+- **Health**: the routine vaccine schedule for the family's Canadian province or territory (Public Health Agency of Canada), with due and overdue visits, **Add reminders to my calendar** (a calendar file with an alert a week before each visit), and the last dose of each medicine and the last temperature.
+- **Smart insights** (optional): what is typical at this age, what comes next, and patterns in the log, plus **Ask anything**. Works with Anthropic Claude or OpenAI, sends only an anonymous summary, and is off until a parent turns it on.
+- **Settings** is the family's admin panel: account, password, two-step sign-in, Google, every signed-in device and shared view (sign out one or all), how long sign-ins last, babies, baby screens, data export and delete.
 
 The app speaks English and Persian (فارسی). A new device asks which one on first open, and it can be changed any time in Settings (parents) or the grown-up panel (baby screen). The words spoken by the baby scenes stay in English.
 
-Video, sound and controls go directly between the family's own devices, encrypted end to end. The server only introduces devices to each other. See [SECURITY.md](SECURITY.md).
+Video, sound and controls go directly between the family's own devices, encrypted end to end; the server only introduces devices to each other. The baby log is encrypted on the server and never shared. See [SECURITY.md](SECURITY.md).
 
 ## How families use it
 
-1. **Baby screen first.** On the tablet that will face the baby, open the site, tap **This is the baby's screen**, give it a name and the baby's age, and tap **Start**. That's the whole sign-up: no email, no password. Pictures start straight away.
-2. **Connect a phone.** Press and hold the round QR button in the top corner of the baby screen for about two seconds (a baby's quick taps do nothing). The grown-up panel opens with a QR code. Point the phone's camera at it and tap the link: the phone joins and goes live. No **Allow** step is needed, because the code was on the baby screen itself. The code changes every few minutes; the panel closes by itself after 3 minutes and the pictures continue.
-3. **Watch.** The phone opens the live view: video and sound, crying alerts, **Hold to talk**, **Show me** (the parent appears full screen on the baby screen), **Photo**, and the baby screen's controls (play, rest, sleep, age, screen time). A small box in the corner of the video shows what the baby screen is showing right now; drag it to any corner, or close it with ×.
+1. **Create an account** on your phone: email and password, or **Continue with Google**. Save the recovery code it shows (it is the only way back in if you forget your password). Tell it about your baby: name, birth date, and optionally sex (for growth charts) and province (for vaccines). You land on **Today**.
+2. **Add a baby screen** (optional). On the tablet that will face the baby, open the site and tap **Set up a baby screen**: no account needed. Then connect your phone to it:
+3. **Connect a phone.** Press and hold the round QR button in the top corner of the baby screen for about two seconds (a baby's quick taps do nothing). The grown-up panel opens with a QR code. Point the phone's camera at it and tap the link: the phone joins and goes live. No **Allow** step is needed, because the code was on the baby screen itself. The code changes every few minutes; the panel closes by itself after 3 minutes and the pictures continue.
+4. **Watch.** The phone opens the live view: video and sound, crying alerts, **Hold to talk**, **Show me** (the parent appears full screen on the baby screen), **Photo**, and the baby screen's controls (play, rest, sleep, age, screen time). A small box in the corner of the video shows what the baby screen is showing right now; drag it to any corner, or close it with ×.
 
-**More parents.** Either scan the baby screen's code again from the other phone, or tap **Invite a parent** on a parent's home screen and send the link (it works for 24 hours, once). The new parent opens it, names their phone, and an existing parent taps **Allow**. Every parent can watch at the same time; each sees who else is watching.
+**More parents.** Tap **Invite the other parent** in **Monitor** or **Settings** and send the link (it works for 24 hours, once), or let them scan the baby screen's code. An existing parent taps **Allow**. Every parent can watch at the same time; each sees who else is watching.
 
-**Coming back.** Closing the tab ends the call. Opening Peekaboo again goes straight back to the live view of the baby screen watched last. If the connection drops (lock screen, Wi-Fi change), it reconnects by itself.
+**A new phone.** Sign in to your account. The log is there straight away. To watch, scan a baby screen's code once, or tap **Allow** on the alert your other phone shows.
+
+**Sign-ins end by themselves** after the time chosen in **Settings → Family & security** (30 days without use by default).
+
+**Coming back.** Closing the tab ends the call. Peekaboo opens on **Today**; **Monitor** lists the baby screens. If the connection drops (lock screen, Wi-Fi change), it reconnects by itself.
 
 **Photos.** Tap **Photo** while watching. The baby screen takes a full-resolution still from its camera and sends it over the encrypted call; tap **Download** or **Share**. Photos are kept only on the parent's phone and never pass through the server.
 
-**A second baby screen.** Start it like the first one, then on a parent's phone tap **+ Baby screen** and scan its code. It moves into the family.
+**A second baby screen.** Start it like the first one, then in **Monitor** tap **Add a baby screen** and scan its code. It moves into the family.
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
@@ -65,11 +75,11 @@ The repository includes a complete stack: the app, [Caddy](https://caddyserver.c
 3. Configure and start:
 
    ```bash
-   cp .env.example .env     # set DOMAIN, PUBLIC_IP, and TURN_SECRET (openssl rand -hex 32)
+   cp .env.example .env     # set DOMAIN, PUBLIC_IP, TURN_SECRET and DATA_KEY (each: openssl rand -hex 32)
    docker compose up -d --build
    ```
 
-The app container runs read-only, as a non-root user, with all Linux capabilities dropped. Data lives in the `app-data` volume (a single SQLite file); back it up if you want families to keep their pairings across a server rebuild.
+The app container runs read-only, as a non-root user, with all Linux capabilities dropped. Data lives in the `app-data` volume (a single SQLite file). Back it up **together with `.env`**: the baby log is encrypted with `DATA_KEY`, and can't be read without it. The automatic deploy creates `DATA_KEY` once if `.env` doesn't have one, and never replaces it.
 
 ### Configuration
 
@@ -82,16 +92,25 @@ The app container runs read-only, as a non-root user, with all Linux capabilitie
 | `TURN_URLS` | none | Comma-separated TURN URLs |
 | `TURN_SECRET` | none | Shared secret with coturn (`use-auth-secret`), at least 32 characters |
 | `DEV_HTTPS_PORT` | none | Extra self-signed HTTPS port, for local testing only |
+| `DATA_KEY` | required in production | 64 hex characters; encrypts baby records and two-step secrets at rest. In development a key is created in `DATA_DIR` |
+| `PUBLIC_URL` | none | The site's address, like `https://peekaboo.example.com`. Needed for Google sign-in (Docker Compose sets it from `DOMAIN`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Turn on **Continue with Google**. Redirect URI: `<PUBLIC_URL>/auth/google/callback` |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | none | Turn on smart insights with Claude or ChatGPT |
+| `AI_PROVIDER` | the one with a key | `anthropic` or `openai`, when both keys are set |
+| `ANTHROPIC_MODEL` / `OPENAI_MODEL` | `claude-opus-5-5` / `gpt-5` | Model to use |
+| `AI_PER_DAY` | `30` | Smart-insight requests per family per day |
 
 ## Project layout
 
 ```
 src/shared/     crypto (device keys, invite codes, signatures) and message types
 src/server/     HTTP API, WebSocket relay, SQLite storage, security headers, rate limits
-src/client/     the web app (React and shadcn/ui): setup, parent home, watch screen, baby screen
-  components/   shared UI; ui/ holds the shadcn/ui components
-  lib/          identity & trust, WebRTC calls, signaling, storage
-  i18n/         English and Persian text (fa.ts must have every key en.ts has), dates and digits
+src/shared/care*.ts  baby log types, WHO growth tables, milestones and Canadian vaccine schedules
+src/client/     the web app (React and shadcn/ui)
+  views/        sign-in, Today, Monitor, Growth, Health, Settings, guest view, baby screen
+  components/   shared UI and charts; ui/ holds the shadcn/ui components
+  lib/          identity & trust, WebRTC calls, signaling, the shared baby-log store, vaccines
+  i18n/         English and Persian text (fa.ts and hub-fa.ts must have every key), dates and digits
   baby/         scene engine, scenes, picture collections and sounds
 deploy/         Caddy and coturn configuration, server launch and deploy scripts
 infra/          Terraform: the whole AWS and GitHub set-up (see infra/README.md)
@@ -100,7 +119,8 @@ test/           Vitest suites
 
 ## Known limits
 
-- **Background alerts.** Alerts work while the parent's page is open, including in a background tab. Push notifications when the browser is fully closed are not built yet.
+- **Background alerts.** Alerts work while the parent's page is open, including in a background tab. Push notifications when the browser is fully closed are not built yet. Vaccine reminders use the phone's own calendar instead.
+- **Vaccine schedules** are the routine publicly funded ones for babies and young children. They are a guide: the family's public health unit or doctor has the final word.
 - **iPhone and iPad.** Safari pauses the camera when the baby screen app is in the background. Keep the baby screen in front and plugged in.
 - **Keeping the app.** Safari may clear a website's storage after 7 days without use. Adding Peekaboo to the home screen prevents this. If it happens, the app asks to set the device up again.
 - **Not a safety device.** Peekaboo is a convenience, not a medical or safety monitor.

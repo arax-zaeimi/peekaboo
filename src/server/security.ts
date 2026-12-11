@@ -14,29 +14,70 @@ export function isHttps(req: IncomingMessage, cfg: Config): boolean {
   return cfg.trustProxy && req.headers['x-forwarded-proto'] === 'https';
 }
 
-const cookieName = (secure: boolean) => (secure ? '__Host-pkb' : 'pkb');
+type CookieKind = 'device' | 'ticket' | 'google';
+const COOKIE_NAMES: Record<CookieKind, string> = { device: 'pkb', ticket: 'pkb_t', google: 'pkb_g' };
+const cookieName = (kind: CookieKind, secure: boolean) => (secure ? '__Host-' : '') + COOKIE_NAMES[kind];
 const MAX_AGE = 400 * 24 * 3600; // browsers cap cookie lifetime at 400 days
 
-export function setDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string): void {
+function setCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, kind: CookieKind, value: string, maxAgeSec: number, sameSite: 'Strict' | 'Lax'): void {
   const secure = isHttps(req, cfg);
-  res.setHeader('Set-Cookie', `${cookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${MAX_AGE}${secure ? '; Secure' : ''}`);
+  const prev = res.getHeader('Set-Cookie');
+  const list = Array.isArray(prev) ? prev : typeof prev === 'string' ? [prev] : [];
+  const name = cookieName(kind, secure);
+  res.setHeader('Set-Cookie', [...list.filter((c) => !c.startsWith(name + '=')),
+    `${name}=${value}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${Math.max(0, Math.floor(maxAgeSec))}${secure ? '; Secure' : ''}`]);
+}
+
+function readCookie(req: IncomingMessage, cfg: Config, kind: CookieKind): string | null {
+  const want = cookieName(kind, isHttps(req, cfg));
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === want) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+/** The device's access token. `expiresAt` follows the device's sign-in (none for baby screens). */
+export function setDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string, expiresAt: number | null = null): void {
+  const age = expiresAt ? Math.min(MAX_AGE, (expiresAt - Date.now()) / 1000) : MAX_AGE;
+  setCookie(req, res, cfg, 'device', token, age, 'Strict');
 }
 
 export function clearDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
-  const secure = isHttps(req, cfg);
-  res.setHeader('Set-Cookie', `${cookieName(secure)}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`);
+  setCookie(req, res, cfg, 'device', '', 0, 'Strict');
 }
 
 export function readDeviceToken(req: IncomingMessage, cfg: Config): string | null {
-  const want = cookieName(isHttps(req, cfg));
-  for (const part of (req.headers.cookie ?? '').split(';')) {
-    const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === want) {
-      const v = part.slice(i + 1).trim();
-      return /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
-    }
-  }
-  return null;
+  const v = readCookie(req, cfg, 'device');
+  return v && /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
+}
+
+/**
+ * The sign-in ticket between "password correct" (or Google) and "this device is signed in".
+ * SameSite=Lax because Google sends the browser back with a cross-site redirect; it is only
+ * accepted by same-origin POSTs, which also check the Origin header.
+ */
+export function setTicketCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string): void {
+  setCookie(req, res, cfg, 'ticket', token, 600, 'Lax');
+}
+
+export function clearTicketCookie(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
+  setCookie(req, res, cfg, 'ticket', '', 0, 'Lax');
+}
+
+export function readTicket(req: IncomingMessage, cfg: Config): string | null {
+  const v = readCookie(req, cfg, 'ticket');
+  return v && /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
+}
+
+/** Google sign-in state (state, nonce, PKCE verifier), sealed by the server's key. */
+export function setGoogleCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, sealed: string | null): void {
+  setCookie(req, res, cfg, 'google', sealed ?? '', sealed ? 600 : 0, 'Lax');
+}
+
+export function readGoogleCookie(req: IncomingMessage, cfg: Config): string | null {
+  const v = readCookie(req, cfg, 'google');
+  return v && v.length < 2000 && /^[A-Za-z0-9_.-]+$/.test(v) ? v : null;
 }
 
 function requestHost(req: IncomingMessage, cfg: Config): string | undefined {
@@ -120,8 +161,8 @@ export class RateLimiter {
 
 // ---------- TURN credentials (coturn "use-auth-secret" / TURN REST API) ----------
 // Short-lived, per-device credentials, so the relay can only be used by paired devices.
-export function turnCredentials(cfg: Config, deviceId: string): { username: string; credential: string } {
-  const username = `${Math.floor(Date.now() / 1000) + cfg.turnTtlSec}:${deviceId}`;
+export function turnCredentials(cfg: Config, deviceId: string, ttlSec = cfg.turnTtlSec): { username: string; credential: string } {
+  const username = `${Math.floor(Date.now() / 1000) + ttlSec}:${deviceId}`;
   const credential = crypto.createHmac('sha1', cfg.turnSecret).update(username).digest('base64');
   return { username, credential };
 }

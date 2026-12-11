@@ -12,6 +12,19 @@ services:
       STUN_URLS: stun:${DOMAIN}:3478
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET in .env}
+      # Encrypts baby records at rest. deploy/remote-deploy.sh creates it once; back up .env.
+      DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}
+      PUBLIC_URL: https://${DOMAIN}
+      # Optional: Google sign-in.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Optional: smart insights (either key works; AI_PROVIDER picks one when both are set).
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      AI_PER_DAY: ${AI_PER_DAY:-30}
     volumes:
       - app-data:/data
     read_only: true

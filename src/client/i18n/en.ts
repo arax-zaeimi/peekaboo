@@ -1,11 +1,14 @@
 // English text. fa.ts must provide the same keys (checked by the type system).
 // **double stars** mark bold words (rendered by <Rich>).
 
+import { hubEn } from './hub-en';
+
 const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const en = {
   dir: 'ltr' as 'ltr' | 'rtl',
   brand: 'Peekaboo',
+  hub: hubEn,
 
   common: {
     back: 'Back',

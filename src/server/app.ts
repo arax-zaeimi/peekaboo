@@ -1,34 +1,19 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { z } from 'zod';
 import { fingerprint, statements, verify } from '../shared/crypto.js';
-import type { IceResponse, MeResponse, OpenInviteResponse } from '../shared/protocol.js';
-import type { Config } from './config.js';
-import type { DeviceRow, Store } from './db.js';
-import type { Hub } from './hub.js';
+import type { AccountInfo, IceResponse, MeResponse, OpenInviteResponse } from '../shared/protocol.js';
+import { agentLabel } from './auth.js';
+import type { DeviceRow } from './db.js';
+import { DAY_MS, HttpError, parse, type Ctx, type Deps, type Routes } from './http.js';
+import { accountRoutes, googleCallback, googleStartHandler } from './routes-account.js';
+import { careRoutes } from './routes-care.js';
+import { shareRoutes } from './routes-share.js';
 import * as S from './schemas.js';
 import {
-  RateLimiter, clearDeviceCookie, clientIp, hashToken, isSameOrigin, newToken,
-  readDeviceToken, securityHeaders, setDeviceCookie, turnCredentials,
+  clearDeviceCookie, clientIp, hashToken, isSameOrigin, newToken, readDeviceToken, securityHeaders, setDeviceCookie, turnCredentials,
 } from './security.js';
-import crypto from 'node:crypto';
-
-class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
-interface Ctx {
-  req: IncomingMessage;
-  res: ServerResponse;
-  ip: string;
-  body: unknown;
-  device?: DeviceRow;
-}
-
-type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
-/** none: anyone. any: any device of a family, even one waiting for approval. member: an approved device. parent: an approved parent. */
-interface Route { auth: 'none' | 'any' | 'member' | 'parent'; handler: Handler }
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -42,71 +27,98 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths that are views of the single-page app. */
-const APP_PATHS = new Set(['/', '/pair', '/join', '/index.html']);
+const APP_PATHS = new Set(['/', '/pair', '/join', '/guest', '/index.html']);
 
-export function createApp(store: Store, hub: Hub, cfg: Config) {
-  const limits = {
-    family: new RateLimiter(cfg.limits.family, 3600_000),
-    invite: new RateLimiter(cfg.limits.invite, 600_000),
-    api: new RateLimiter(cfg.limits.api, 60_000),
-  };
+export function accountInfo(d: Deps, accountId: string | null): AccountInfo | null {
+  const a = accountId ? d.store.account(accountId) : undefined;
+  return a ? { id: a.id, email: a.email, name: a.name, hasPassword: !!a.password_hash, google: !!a.google_sub, twoStep: !!a.totp } : null;
+}
 
-  const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => {
-    const r = schema.safeParse(body);
-    if (!r.success) throw new HttpError(400, 'That request was not valid.');
-    return r.data;
-  };
+/** The parent's sign-in end date under the family's rule. */
+export function parentExpiry(d: Deps, familyId: string): number {
+  return Date.now() + d.store.settings(familyId).sessionDays * DAY_MS;
+}
+
+export function createApp(deps: Deps) {
+  const { store, hub, cfg, limits } = deps;
 
   const requireFamilyDevice = (ctx: Ctx, id: string): DeviceRow => {
-    const d = store.device(id);
-    if (!d || d.family_id !== ctx.device!.family_id) throw new HttpError(404, 'That device is not in your family.');
-    return d;
+    const dv = store.device(id);
+    if (!dv || dv.family_id !== ctx.device!.family_id) throw new HttpError(404, 'That device is not in your family.');
+    return dv;
   };
 
-  const routes: Record<string, Route> = {
+  const me = (dv: DeviceRow): MeResponse => {
+    const all = store.familyDevices(dv.family_id);
+    const device = { id: dv.id, role: dv.role, name: dv.name, familyId: dv.family_id, approved: dv.approved === 1, expiresAt: dv.expires_at };
+    if (dv.role === 'guest') {
+      // A guest sees only itself and the baby screens it was given; no parent names, no settings.
+      const share = store.shareByDevice(dv.id);
+      const babies = new Set<string>(share ? JSON.parse(share.baby_ids) as string[] : []);
+      return { device, devices: all.filter((x) => x.id === dv.id || babies.has(x.id)).map((x) => ({ ...x, accountName: null, agent: null })), account: null, settings: null };
+    }
+    const parent = dv.role === 'parent' && dv.approved === 1;
+    // A baby screen sees only the guests whose link includes it, so it can check their permission itself.
+    const shares = dv.role === 'baby' ? store.familyShares(dv.family_id) : [];
+    const sharedWith = (guestId: string) => new Set(shares.find((x) => x.deviceId === guestId)?.babyIds ?? []);
+    return {
+      device,
+      devices: dv.role === 'parent' ? all : all.filter((x) => x.role !== 'guest' || sharedWith(x.id).has(dv.id)).map((x) => ({ ...x, accountName: null, agent: null })),
+      account: parent ? accountInfo(deps, dv.account_id) : null,
+      settings: parent ? store.settings(dv.family_id) : null,
+    };
+  };
+
+  const core: Routes = {
     'POST /api/family': {
       auth: 'none',
       async handler(ctx) {
         if (!limits.family.take(ctx.ip)) throw new HttpError(429, 'Too many attempts. Please wait a while.');
         const b = parse(S.CreateFamily, ctx.body);
+        // Parents now start a family by creating an account; a family started here is a baby screen's.
+        if (b.role !== 'baby') throw new HttpError(403, 'Create an account to start as a parent.');
         const id = await fingerprint(b.pub);
         if (store.deviceExists(id)) throw new HttpError(409, 'This device is already set up.');
         const token = newToken();
         const familyId = crypto.randomBytes(16).toString('base64url');
-        store.createFamily(familyId, { id, name: b.name, pub: b.pub, role: b.role, tokenHash: hashToken(token) });
+        store.createFamily(familyId, { id, name: b.name, pub: b.pub, role: b.role, tokenHash: hashToken(token), agent: agentLabel(ctx.req.headers['user-agent']) });
         setDeviceCookie(ctx.req, ctx.res, cfg, token);
         return { id, familyId };
       },
     },
 
-    'GET /api/me': {
-      auth: 'any',
-      handler(ctx): MeResponse {
-        const d = ctx.device!;
-        return { device: { id: d.id, role: d.role, name: d.name, familyId: d.family_id, approved: d.approved === 1 }, devices: store.familyDevices(d.family_id) };
-      },
+    'GET /api/me': { auth: 'viewer', handler: (ctx): MeResponse => me(ctx.device!) },
+
+    'GET /api/features': {
+      auth: 'none',
+      handler: () => ({ google: !!cfg.google, ai: deps.ai.available, aiProvider: deps.ai.available ? cfg.ai.provider : null }),
     },
 
     'GET /api/ice': {
-      auth: 'any',
+      auth: 'viewer',
       handler(ctx): IceResponse {
         const servers: IceResponse['iceServers'] = [];
         if (cfg.stunUrls.length) servers.push({ urls: cfg.stunUrls });
-        if (cfg.turnUrls.length) servers.push({ urls: cfg.turnUrls, ...turnCredentials(cfg, ctx.device!.id) });
+        if (cfg.turnUrls.length) {
+          // A guest's relay credentials end with its link.
+          const dv = ctx.device!;
+          const ttl = dv.role === 'guest' && dv.expires_at ? Math.max(60, Math.floor((dv.expires_at - Date.now()) / 1000)) : cfg.turnTtlSec;
+          servers.push({ urls: cfg.turnUrls, ...turnCredentials(cfg, dv.id, Math.min(ttl, cfg.turnTtlSec)) });
+        }
         return { iceServers: servers };
       },
     },
 
     'POST /api/invites': {
-      auth: 'member',
+      auth: 'device',
       handler(ctx) {
         const b = parse(S.CreateInvite, ctx.body);
-        const me = ctx.device!;
+        const dv = ctx.device!;
         // A baby screen shows a code so parents can connect; only a parent can add another baby screen.
-        if (me.role === 'baby' && b.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
-        if (store.activeInvites(me.family_id) >= 8) throw new HttpError(429, 'Too many open invitations. Wait a few minutes.');
+        if (dv.role === 'baby' && b.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
+        if (store.activeInvites(dv.family_id) >= 8) throw new HttpError(429, 'Too many open invitations. Wait a few minutes.');
         const expiresAt = Date.now() + (b.ttl === 'long' ? cfg.linkTtlMs : cfg.inviteTtlMs);
-        if (!store.createInvite({ lookupId: b.lookupId, role: b.role, roster: b.roster, rosterMac: b.rosterMac, familyId: me.family_id, inviterId: me.id, expiresAt })) {
+        if (!store.createInvite({ lookupId: b.lookupId, role: b.role, roster: b.roster, rosterMac: b.rosterMac, familyId: dv.family_id, inviterId: dv.id, expiresAt })) {
           throw new HttpError(409, 'Please try again.');
         }
         return { expiresAt };
@@ -132,17 +144,33 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
         const id = await fingerprint(b.pub);
         if (store.deviceExists(id)) throw new HttpError(409, 'This device is already set up.');
         const token = newToken();
-        const r = store.claimInvite(b.lookupId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token) }, b.joinMac);
+        const inv = store.liveInvite(b.lookupId);
+        const expiresAt = inv?.role === 'parent' ? parentExpiry(deps, inv.family_id) : null;
+        const r = store.claimInvite(b.lookupId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token), expiresAt, agent: agentLabel(ctx.req.headers['user-agent']) }, b.joinMac);
         if (!r) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
-        setDeviceCookie(ctx.req, ctx.res, cfg, token);
+        setDeviceCookie(ctx.req, ctx.res, cfg, token, r.role === 'parent' ? expiresAt : null);
         hub.notifyDevice(r.inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
         hub.notifyFamily(r.familyId, { t: 'devices-changed' });
         return { id, familyId: r.familyId, role: r.role };
       },
     },
 
+    'POST /api/invites/vouch': {
+      auth: 'device',
+      handler(ctx) {
+        if (!limits.invite.take(ctx.ip)) throw new HttpError(429, 'Too many attempts. Please wait 10 minutes.');
+        const b = parse(S.Vouch, ctx.body);
+        const dv = ctx.device!;
+        if (dv.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
+        const inviterId = store.vouchInvite(b.lookupId, dv.id, dv.family_id, b.joinMac);
+        if (!inviterId) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
+        hub.notifyDevice(inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
+        return { ok: true };
+      },
+    },
+
     'POST /api/invites/cancel': {
-      auth: 'member',
+      auth: 'device',
       handler(ctx) {
         const b = parse(S.CancelInvite, ctx.body);
         store.cancelInvite(b.lookupId, ctx.device!.id);
@@ -157,12 +185,12 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
       auth: 'parent',
       handler(ctx) {
         const b = parse(S.AdoptOffer, ctx.body);
-        const me = ctx.device!;
+        const dv = ctx.device!;
         const inv = store.liveInvite(b.lookupId);
         const baby = inv ? store.device(inv.inviter_id) : undefined;
         if (!inv || !baby || baby.role !== 'baby') throw new HttpError(404, 'This code has expired. Ask for a new one.');
-        if (baby.family_id === me.family_id) throw new HttpError(409, 'This baby screen is already in your family.');
-        if (store.familyDevices(baby.family_id).some((d) => d.role === 'parent')) {
+        if (baby.family_id === dv.family_id) throw new HttpError(409, 'This baby screen is already in your family.');
+        if (store.familyDevices(baby.family_id).some((x) => x.role === 'parent')) {
           throw new HttpError(409, 'This baby screen belongs to another family.');
         }
         hub.notifyDevice(baby.id, { t: 'adopt-offer', lookupId: b.lookupId });
@@ -171,70 +199,73 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
     },
 
     'GET /api/invites/pending': {
-      auth: 'member',
+      auth: 'device',
       handler: (ctx) => ({ claims: store.pendingClaims(ctx.device!.id) }),
     },
 
     'POST /api/endorse': {
-      auth: 'member',
+      auth: 'device',
       async handler(ctx) {
         const b = parse(S.Endorse, ctx.body);
-        const me = ctx.device!;
+        const dv = ctx.device!;
         const target = requireFamilyDevice(ctx, b.deviceId);
-        const ok = await verify(me.pub, statements.endorse(me.family_id, target.id, target.pub, target.role), b.sig);
+        if (target.role === 'guest') throw new HttpError(400, 'Signature check failed.');
+        const ok = await verify(dv.pub, statements.endorse(dv.family_id, target.id, target.pub, target.role), b.sig);
         if (!ok) throw new HttpError(400, 'Signature check failed.');
-        store.addEndorsement(target.id, me.id, b.sig);
-        hub.notifyFamily(me.family_id, { t: 'devices-changed' });
+        store.addEndorsement(target.id, dv.id, b.sig);
+        hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
       },
     },
 
     'POST /api/devices/rename': {
-      auth: 'any',
+      auth: 'pending',
       handler(ctx) {
         const b = parse(S.Rename, ctx.body);
-        const me = ctx.device!;
-        if (me.role !== 'parent' && b.deviceId !== me.id) throw new HttpError(403, 'Only a parent can do that.');
+        const dv = ctx.device!;
+        if (dv.role !== 'parent' && b.deviceId !== dv.id) throw new HttpError(403, 'Only a parent can do that.');
         requireFamilyDevice(ctx, b.deviceId);
         store.rename(b.deviceId, b.name);
-        hub.notifyFamily(me.family_id, { t: 'devices-changed' });
+        hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
       },
     },
 
     'POST /api/devices/remove': {
-      auth: 'any',
+      auth: 'pending',
       handler(ctx) {
         const b = parse(S.RemoveDevice, ctx.body);
-        const me = ctx.device!;
-        if (me.role !== 'parent' && b.deviceId !== me.id) throw new HttpError(403, 'Only a parent can do that.');
+        const dv = ctx.device!;
+        if ((dv.role !== 'parent' || dv.approved !== 1) && b.deviceId !== dv.id) throw new HttpError(403, 'Only a parent can do that.');
         const target = requireFamilyDevice(ctx, b.deviceId);
-        const others = store.familyDevices(me.family_id).filter((d) => d.approved && d.id !== target.id);
-        if (target.approved === 1 && !others.length) throw new HttpError(409, 'This is the last device in your family. To leave, delete the family instead.');
+        const others = store.familyDevices(dv.family_id).filter((x) => x.approved && x.role !== 'guest' && x.id !== target.id);
+        if (target.approved === 1 && target.role !== 'guest' && !others.length) throw new HttpError(409, 'This is the last device in your family. To leave, delete the family instead.');
         store.removeDevice(target.id);
-        if (target.id === me.id) clearDeviceCookie(ctx.req, ctx.res, cfg);
+        if (target.id === dv.id) clearDeviceCookie(ctx.req, ctx.res, cfg);
         hub.disconnectDevice(target.id);
-        hub.notifyFamily(me.family_id, { t: 'devices-changed' });
+        hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
       },
     },
 
     'POST /api/family/delete': {
-      auth: 'member',
+      auth: 'device',
       handler(ctx) {
         parse(S.Empty, ctx.body);
-        const me = ctx.device!;
+        const dv = ctx.device!;
         // A baby screen may only close a family it is alone in (when it joins another family).
-        if (me.role !== 'parent' && store.familyDevices(me.family_id).some((d) => d.id !== me.id)) {
+        if (dv.role !== 'parent' && store.familyDevices(dv.family_id).some((x) => x.id !== dv.id)) {
           throw new HttpError(403, 'Only a parent can do that.');
         }
-        hub.disconnectFamily(me.family_id);
-        store.deleteFamily(me.family_id);
+        hub.disconnectFamily(dv.family_id);
+        store.deleteFamily(dv.family_id);
         clearDeviceCookie(ctx.req, ctx.res, cfg);
         return { ok: true };
       },
     },
   };
+
+  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps) };
 
   async function readJson(req: IncomingMessage): Promise<unknown> {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON.');
@@ -249,12 +280,25 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
   }
 
   function json(res: ServerResponse, status: number, body: unknown): void {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    if (!res.hasHeader('Content-Type')) res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.writeHead(status, { 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
   }
 
-  async function api(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
-    const route = routes[`${req.method} ${pathname}`];
+  /** Keeps an active parent signed in: each use moves the end date forward (sliding expiry). */
+  function slide(ctx: Ctx, dv: DeviceRow): void {
+    if (dv.role !== 'parent') return;
+    const policy = store.settings(dv.family_id).sessionDays * DAY_MS;
+    const next = Date.now() + policy;
+    if (dv.expires_at !== null && next - dv.expires_at < Math.min(DAY_MS, policy / 20)) return;
+    store.extend(dv.id, next);
+    dv.expires_at = next;
+    const token = readDeviceToken(ctx.req, cfg);
+    if (token) setDeviceCookie(ctx.req, ctx.res, cfg, token, next);
+  }
+
+  async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const route = routes[`${req.method} ${url.pathname}`];
     if (!route) throw new HttpError(404, 'Not found.');
     const ip = clientIp(req, cfg);
     if (!limits.api.take(ip)) throw new HttpError(429, 'Too many requests. Please slow down.');
@@ -265,10 +309,14 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
       const token = readDeviceToken(req, cfg);
       device = token ? store.deviceByToken(hashToken(token)) : undefined;
       if (!device) throw new HttpError(401, 'This device is not set up.');
+      const guest = device.role === 'guest';
+      if (route.auth !== 'viewer' && guest) throw new HttpError(403, 'Guests can only watch.');
       if (route.auth === 'parent' && (device.role !== 'parent' || device.approved !== 1)) throw new HttpError(403, 'Only a parent can do that.');
-      if (route.auth === 'member' && device.approved !== 1) throw new HttpError(403, 'This device is waiting for approval.');
+      if (route.auth === 'device' && device.approved !== 1) throw new HttpError(403, 'This device is waiting for approval.');
     }
-    const result = await route.handler({ req, res, ip, body, device });
+    const ctx: Ctx = { req, res, ip, body, query: url.searchParams, device };
+    if (device) slide(ctx, device);
+    const result = await route.handler(ctx);
     json(res, 200, result);
   }
 
@@ -295,9 +343,12 @@ export function createApp(store: Store, hub: Hub, cfg: Config) {
     securityHeaders(req, res, cfg);
     let pathname = '/';
     try {
-      pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      const url = new URL(req.url ?? '/', 'http://x');
+      pathname = decodeURIComponent(url.pathname);
       if (pathname === '/healthz') return json(res, 200, { ok: true });
-      if (pathname.startsWith('/api/')) await api(req, res, pathname);
+      if (pathname.startsWith('/api/')) await api(req, res, url);
+      else if (pathname === '/auth/google/start') await googleStartHandler(deps, req, res, url);
+      else if (pathname === '/auth/google/callback') await googleCallback(deps, req, res, url);
       else await serveStatic(req, res, pathname, req.method ?? 'GET');
     } catch (e) {
       const err = e instanceof HttpError ? e : new HttpError(500, 'Something went wrong on our side. Please try again.');

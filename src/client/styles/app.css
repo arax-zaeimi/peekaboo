@@ -13,58 +13,101 @@
 @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/vazirmatn-arabic-700-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
 @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/vazirmatn-arabic-800-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
 
-/* shadcn/ui theme tokens. Dark follows the device setting (parents often check at night). */
+/* Plus Jakarta Sans: the parent app's typeface (self-hosted). */
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/plus-jakarta-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/plus-jakarta-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/plus-jakarta-sans-latin-800-normal.woff2") format("woff2"); }
+
+/*
+ * Theme tokens (shadcn/ui names). A quiet warm-neutral canvas, one confident indigo for
+ * actions, and one colour per kind of record so a glance tells feeds from sleep from diapers.
+ * Dark follows the device setting: parents check at night.
+ */
 :root {
-  --radius: 0.9rem;
-  --background: oklch(0.985 0.006 75);
-  --foreground: oklch(0.24 0.03 290);
+  --radius: 1rem;
+  --background: oklch(0.982 0.005 85);
+  --foreground: oklch(0.22 0.02 275);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.03 290);
+  --card-foreground: oklch(0.22 0.02 275);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.24 0.03 290);
-  --primary: oklch(0.63 0.17 22);
-  --primary-foreground: oklch(0.99 0.005 30);
-  --secondary: oklch(0.95 0.015 290);
-  --secondary-foreground: oklch(0.3 0.04 290);
-  --muted: oklch(0.955 0.01 80);
-  --muted-foreground: oklch(0.5 0.03 290);
-  --accent: oklch(0.94 0.03 185);
-  --accent-foreground: oklch(0.32 0.06 190);
-  --destructive: oklch(0.58 0.22 27);
-  --success: oklch(0.62 0.14 160);
-  --warning: oklch(0.76 0.15 75);
-  --border: oklch(0.91 0.012 290);
-  --input: oklch(0.89 0.015 290);
-  --ring: oklch(0.63 0.17 22);
+  --popover-foreground: oklch(0.22 0.02 275);
+  --primary: oklch(0.52 0.2 272);
+  --primary-foreground: oklch(0.99 0.005 272);
+  --secondary: oklch(0.955 0.012 272);
+  --secondary-foreground: oklch(0.3 0.06 272);
+  --muted: oklch(0.958 0.006 85);
+  --muted-foreground: oklch(0.5 0.02 275);
+  --accent: oklch(0.95 0.02 272);
+  --accent-foreground: oklch(0.32 0.08 272);
+  --destructive: oklch(0.57 0.21 25);
+  --success: oklch(0.6 0.14 158);
+  --warning: oklch(0.74 0.15 70);
+  --border: oklch(0.915 0.008 275);
+  --input: oklch(0.885 0.012 275);
+  --ring: oklch(0.52 0.2 272);
+  --brand: oklch(0.66 0.17 25);
+
+  /* One colour per kind of record. */
+  --c-feed: oklch(0.7 0.15 55);
+  --c-sleep: oklch(0.56 0.17 285);
+  --c-diaper: oklch(0.64 0.12 195);
+  --c-growth: oklch(0.62 0.14 150);
+  --c-health: oklch(0.62 0.18 15);
+  --c-pump: oklch(0.66 0.15 340);
+  --c-milestone: oklch(0.72 0.14 90);
+  --c-note: oklch(0.55 0.03 260);
+  --shadow-soft: 0 1px 2px oklch(0.2 0.02 275 / 0.04), 0 4px 16px -4px oklch(0.2 0.02 275 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.17 0.025 295);
-    --foreground: oklch(0.95 0.01 290);
-    --card: oklch(0.215 0.03 295);
-    --card-foreground: oklch(0.95 0.01 290);
-    --popover: oklch(0.23 0.03 295);
-    --popover-foreground: oklch(0.95 0.01 290);
-    --primary: oklch(0.72 0.15 22);
-    --primary-foreground: oklch(0.2 0.03 20);
-    --secondary: oklch(0.28 0.035 295);
-    --secondary-foreground: oklch(0.93 0.01 290);
-    --muted: oklch(0.26 0.03 295);
-    --muted-foreground: oklch(0.72 0.03 290);
-    --accent: oklch(0.3 0.05 190);
-    --accent-foreground: oklch(0.9 0.05 185);
+    --background: oklch(0.16 0.015 275);
+    --foreground: oklch(0.95 0.008 275);
+    --card: oklch(0.205 0.018 275);
+    --card-foreground: oklch(0.95 0.008 275);
+    --popover: oklch(0.225 0.02 275);
+    --popover-foreground: oklch(0.95 0.008 275);
+    --primary: oklch(0.7 0.15 272);
+    --primary-foreground: oklch(0.18 0.03 272);
+    --secondary: oklch(0.27 0.025 275);
+    --secondary-foreground: oklch(0.93 0.01 275);
+    --muted: oklch(0.24 0.018 275);
+    --muted-foreground: oklch(0.72 0.02 275);
+    --accent: oklch(0.29 0.04 272);
+    --accent-foreground: oklch(0.9 0.05 272);
     --destructive: oklch(0.66 0.2 25);
-    --success: oklch(0.72 0.14 160);
-    --warning: oklch(0.8 0.14 80);
-    --border: oklch(1 0 0 / 10%);
+    --success: oklch(0.72 0.14 158);
+    --warning: oklch(0.8 0.14 75);
+    --border: oklch(1 0 0 / 9%);
     --input: oklch(1 0 0 / 14%);
-    --ring: oklch(0.72 0.15 22);
+    --ring: oklch(0.7 0.15 272);
+    --brand: oklch(0.74 0.15 25);
+    --c-feed: oklch(0.78 0.14 60);
+    --c-sleep: oklch(0.72 0.13 285);
+    --c-diaper: oklch(0.76 0.11 195);
+    --c-growth: oklch(0.76 0.13 150);
+    --c-health: oklch(0.72 0.16 15);
+    --c-pump: oklch(0.76 0.13 340);
+    --c-milestone: oklch(0.82 0.13 90);
+    --c-note: oklch(0.72 0.03 260);
+    --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 16px -4px oklch(0 0 0 / 0.4);
   }
 }
 
 @theme inline {
-  --font-sans: "Nunito", "Vazirmatn", ui-rounded, "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Vazirmatn", "Segoe UI", system-ui, sans-serif;
+  --font-rounded: "Nunito", "Vazirmatn", ui-rounded, system-ui, sans-serif;
+  --shadow-soft: var(--shadow-soft);
+  --color-brand: var(--brand);
+  --color-feed: var(--c-feed);
+  --color-sleep: var(--c-sleep);
+  --color-diaper: var(--c-diaper);
+  --color-growth: var(--c-growth);
+  --color-health: var(--c-health);
+  --color-pump: var(--c-pump);
+  --color-milestone: var(--c-milestone);
+  --color-note: var(--c-note);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -124,3 +167,18 @@ html[lang="fa"] body { line-height: 1.75; }
 
 @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .live-dot { animation: live-pulse 1.6s ease-in-out infinite; }
+
+/* Tabular figures for times and amounts, so numbers don't jiggle as they tick. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Room for the bottom tab bar and the phone's home indicator. */
+.pb-tabs { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+
+/* A gentle entrance for sheets and cards. */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .rise, .live-dot { animation: none; } }
+
+/* Hide scrollbars on horizontal chip rows, keep them scrollable. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

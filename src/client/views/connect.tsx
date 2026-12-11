@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
-import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, openInvite, reviewClaims, type OpenedInvite } from '@/lib/identity';
+import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, openInvite, reviewClaims, vouch, type OpenedInvite } from '@/lib/identity';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { Waiting } from './notices';
@@ -47,7 +47,15 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
     try {
       const inv = await openInvite(c);
       if (!me) setStep({ k: 'join', inv });
-      else if (inv.info.familyId === me.device.familyId) setStep({ k: 'same' });
+      else if (inv.info.familyId === me.device.familyId) {
+        // A parent phone the baby screen doesn't know yet (signed in with an account): the code
+        // proves it's in the room, and the baby screen vouches for it in turn.
+        if (session && me.device.role === 'parent' && inv.info.inviterRole === 'baby' && inv.info.role === 'parent') {
+          await vouch(inv, session.identity).catch(() => {});
+          void session.refresh();
+        }
+        setStep({ k: 'same' });
+      }
       else if (me.device.role === 'parent' && session && canAdopt(inv)) setStep({ k: 'adopt', inv });
       else setStep({ k: 'other' });
     } catch (e) {
@@ -89,7 +97,7 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
           <CheckCircle2Icon className="text-success mx-auto size-14" />
           <h1 className="text-2xl font-extrabold">{t.connect.sameTitle}</h1>
           <p className="text-muted-foreground">{t.connect.sameBody}</p>
-          <Button size="lg" asChild><a href="/">{t.common.openApp}</a></Button>
+          <Button size="lg" onClick={() => { location.replace('/#monitor'); location.reload(); }}>{t.common.openApp}</Button>
         </Centered>
       );
     case 'other':

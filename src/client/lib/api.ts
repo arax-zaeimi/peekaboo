@@ -1,4 +1,8 @@
-import type { IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
+import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../../shared/care.js';
+import type {
+  AccountInfo, FamilySettings, GuestOpenResponse, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
+  ServerFeatures, ShareInfo,
+} from '../../shared/protocol.js';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -21,12 +25,20 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   return data as T;
 }
 
+const q = (o: Record<string, string | number | undefined>) =>
+  '?' + Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+
+export interface Ticket { name: string; email: string; hasFamily: boolean; twoStep: boolean }
+export interface FamilyAccount { id: string; name: string; email: string; createdAt: number }
+
 export const api = {
   me: () => call<MeResponse>('GET', '/api/me'),
+  features: () => call<ServerFeatures>('GET', '/api/features'),
   ice: () => call<IceResponse>('GET', '/api/ice'),
   createFamily: (b: { pub: string; name: string; role: Role }) => call<{ id: string; familyId: string }>('POST', '/api/family', b),
   createInvite: (b: { lookupId: string; role: Role; roster: RosterEntry[]; rosterMac: string; ttl: 'short' | 'long' }) => call<{ expiresAt: number }>('POST', '/api/invites', b),
   cancelInvite: (lookupId: string) => call('POST', '/api/invites/cancel', { lookupId }),
+  vouch: (lookupId: string, joinMac: string) => call('POST', '/api/invites/vouch', { lookupId, joinMac }),
   adopt: (lookupId: string) => call('POST', '/api/invites/adopt', { lookupId }),
   openInvite: (lookupId: string) => call<OpenInviteResponse>('POST', '/api/invites/open', { lookupId }),
   claimInvite: (b: { lookupId: string; pub: string; name: string; joinMac: string }) => call<{ id: string; familyId: string; role: Role }>('POST', '/api/invites/claim', b),
@@ -35,4 +47,51 @@ export const api = {
   rename: (deviceId: string, name: string) => call('POST', '/api/devices/rename', { deviceId, name }),
   remove: (deviceId: string) => call('POST', '/api/devices/remove', { deviceId }),
   deleteFamily: () => call('POST', '/api/family/delete', {}),
+
+  // ---------- signing in ----------
+  signup: (b: { email: string; name: string; password: string }) => call<{ recoveryCode: string }>('POST', '/api/auth/signup', b),
+  login: (b: { email: string; password: string }) => call<{ twoStep: boolean }>('POST', '/api/auth/login', b),
+  twoStep: (code: string) => call('POST', '/api/auth/two-step', { code }),
+  recover: (b: { email: string; recoveryCode: string; password: string }) => call<{ recoveryCode: string }>('POST', '/api/auth/recover', b),
+  ticket: () => call<Ticket>('GET', '/api/auth/ticket'),
+  complete: (b: { pub: string; name: string; baby?: BabyProfile }) => call<{ familyId: string; newDevice: boolean }>('POST', '/api/auth/complete', b),
+  logout: () => call('POST', '/api/auth/logout', {}),
+
+  // ---------- account ----------
+  account: () => call<{ account: AccountInfo; family: FamilyAccount[] }>('GET', '/api/account'),
+  updateAccount: (name: string) => call('POST', '/api/account/update', { name }),
+  changePassword: (b: { current?: string; password: string }) => call<{ recoveryCode: string | null }>('POST', '/api/account/password', b),
+  twoStepStart: () => call<{ secret: string; uri: string }>('POST', '/api/account/two-step/start', {}),
+  twoStepConfirm: (code: string) => call('POST', '/api/account/two-step/confirm', { code }),
+  twoStepDisable: (code: string) => call('POST', '/api/account/two-step/disable', { code }),
+  newRecoveryCode: (b: { password?: string; code?: string }) => call<{ recoveryCode: string }>('POST', '/api/account/recovery-code', b),
+  unlinkGoogle: () => call('POST', '/api/account/google/unlink', {}),
+  deleteAccount: (b: { email: string; password?: string }) => call('POST', '/api/account/delete', b),
+
+  // ---------- family, sessions and guests ----------
+  saveSettings: (s: FamilySettings) => call<{ settings: FamilySettings }>('POST', '/api/settings', s),
+  signOutDevice: (deviceId: string) => call('POST', '/api/devices/sign-out', { deviceId }),
+  endOthers: () => call<{ ended: number }>('POST', '/api/sessions/end-others', {}),
+  createShare: (b: { lookupId: string; pub: string; sig: string; label: string; minutes: number; expiresAt: number; roster: RosterEntry[]; rosterMac: string }) =>
+    call<{ deviceId: string; expiresAt: number }>('POST', '/api/shares', b),
+  shares: () => call<{ shares: ShareInfo[] }>('GET', '/api/shares'),
+  revokeShare: (deviceId: string) => call('POST', '/api/shares/revoke', { deviceId }),
+  openGuest: (lookupId: string) => call<GuestOpenResponse>('POST', '/api/guest/open', { lookupId }),
+
+  // ---------- babies and records ----------
+  babies: () => call<{ babies: Baby[] }>('GET', '/api/babies'),
+  addBaby: (profile: BabyProfile) => call<{ id: string }>('POST', '/api/babies', { profile }),
+  updateBaby: (id: string, profile: BabyProfile) => call('POST', '/api/babies/update', { id, profile }),
+  deleteBaby: (id: string) => call('POST', '/api/babies/delete', { id }),
+  entries: (baby: string, from: number, to: number, types?: string[]) =>
+    call<{ entries: Entry[] }>('GET', '/api/entries' + q({ baby, from, to, types: types?.join(',') })),
+  allEntries: (baby: string, types: string[]) => call<{ entries: Entry[] }>('GET', '/api/entries' + q({ baby, all: 1, types: types.join(',') })),
+  addEntry: (b: { babyId: string; at: number; end: number | null; data: EntryData }) => call<{ entry: Entry }>('POST', '/api/entries', b),
+  updateEntry: (b: { id: string; at: number; end: number | null; data: EntryData }) => call<{ entry: Entry }>('POST', '/api/entries/update', b),
+  deleteEntry: (id: string) => call('POST', '/api/entries/delete', { id }),
+
+  // ---------- smart insights ----------
+  insight: (baby: string) => call<{ insight: Insight | null; fresh: boolean }>('GET', '/api/insights' + q({ baby })),
+  makeInsight: (babyId: string, lang: 'en' | 'fa', refresh = false) => call<{ insight: Insight }>('POST', '/api/insights', { babyId, lang, refresh }),
+  ask: (babyId: string, lang: 'en' | 'fa', question: string) => call<{ answer: string; urgent: boolean }>('POST', '/api/ask', { babyId, lang, question }),
 };
