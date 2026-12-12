@@ -294,6 +294,7 @@ export const en = {
     alsoWatching: (names: string) => `Also watching: ${names}`,
     onScreen: (name: string) => `${name} is on the baby screen`,
     listJoin: ', ',
+    someone: 'Someone',
     tools: {
       sound: 'Sound', muted: 'Muted', talk: 'Talk', stopTalking: 'Stop talking',
       showMe: 'Show me', stopShowing: 'Stop showing me', photo: 'Photo', fullScreen: 'Full screen',
