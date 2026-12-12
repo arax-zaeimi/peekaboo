@@ -298,7 +298,7 @@ export const fa: Messages = {
     onScreen: (name) => `${name} روی صفحهٔ کودک است`,
     listJoin: '، ',
     tools: {
-      sound: 'صدا', muted: 'بی‌صدا', holdToTalk: 'برای صحبت نگه دارید', talking: 'در حال صحبت…',
+      sound: 'صدا', muted: 'بی‌صدا', talk: 'صحبت', stopTalking: 'قطع صحبت',
       showMe: 'نمایش من', stopShowing: 'پایان نمایش', photo: 'عکس', fullScreen: 'تمام‌صفحه',
     },
     photos: 'عکس‌ها',

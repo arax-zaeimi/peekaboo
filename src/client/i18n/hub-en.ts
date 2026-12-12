@@ -306,7 +306,7 @@ export const hubEn = {
     canDoNone: 'Nothing is on, so they can only watch.',
     perm: {
       screen: { title: 'Change the baby screen', body: 'Play, rest or sleep, pictures and sounds' },
-      talk: { title: 'Talk to the baby', body: 'Hold to talk, heard on the baby screen' },
+      talk: { title: 'Talk to the baby', body: 'Tap to talk, tap again to stop. Heard on the baby screen' },
       photo: { title: 'Take photos', body: 'Saved on their own phone' },
     } as Record<string, { title: string; body: string }>,
     permShort: { screen: 'screen', talk: 'talk', photo: 'photos' } as Record<string, string>,
