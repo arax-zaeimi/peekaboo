@@ -152,7 +152,11 @@ export type BabyCommand =
   | { type: 'volume'; value: number }
   | { type: 'show-parent'; on: boolean }
   /** Asks the baby screen for a full-quality still from its own camera. */
-  | { type: 'photo'; id: string };
+  | { type: 'photo'; id: string }
+  /** Front (user) or back (environment) camera. */
+  | { type: 'camera'; facing: 'user' | 'environment' }
+  /** Night view: the camera takes in as much light as it can. */
+  | { type: 'night'; on: boolean };
 
 /** A photo travels from the baby screen in pieces, over the encrypted data channel only. */
 export interface PhotoChunk { type: 'photo'; id: string; i: number; n: number; data: string }
@@ -178,6 +182,10 @@ export interface BabyStatus {
   showingParentId?: string | null;
   /** Parent devices watching right now. */
   watching?: string[];
+  /** Which camera is on, and how many the device has (older baby screens leave these out). */
+  facing?: 'user' | 'environment';
+  cameras?: number;
+  night?: boolean;
 }
 
 // ---------- age stages ----------

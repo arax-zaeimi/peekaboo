@@ -27,7 +27,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths that are views of the single-page app. */
-const APP_PATHS = new Set(['/', '/pair', '/join', '/guest', '/index.html']);
+const APP_PATHS = new Set(['/', '/pair', '/join', '/guest', '/car', '/index.html']);
 
 export function accountInfo(d: Deps, accountId: string | null): AccountInfo | null {
   const a = accountId ? d.store.account(accountId) : undefined;

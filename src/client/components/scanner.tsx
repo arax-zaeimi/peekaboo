@@ -8,9 +8,11 @@ import { cn } from '@/lib/utils';
 /**
  * Camera viewfinder that reads Peekaboo QR codes. Frames are decoded on this device only.
  * `onCode` is called once per new code; `ignore` lists codes that already failed.
+ * `read` reads other kinds of code (car mode); it returns null, and `wrong` is shown, for any other code.
  */
-export function Scanner({ onCode, facing = 'environment', ignore, className }: {
+export function Scanner({ onCode, facing = 'environment', ignore, className, read, wrong }: {
   onCode: (code: string) => void; facing?: Facing; ignore?: Set<string>; className?: string;
+  read?: (text: string) => string | null; wrong?: string;
 }) {
   const t = useT();
   const video = useRef<HTMLVideoElement>(null);
@@ -22,14 +24,18 @@ export function Scanner({ onCode, facing = 'environment', ignore, className }: {
   cb.current = onCode;
   const ignored = useRef(ignore);
   ignored.current = ignore;
+  const reader = useRef({ read, wrong });
+  reader.current = { read, wrong };
 
   useEffect(() => {
     let dead = false;
     if (!navigator.mediaDevices?.getUserMedia) { setFailed(true); setNote(msg().scanner.noCamera); return; }
     startQrScanner(video.current!, facing, (text) => {
-      const r = codeFromQr(text);
+      const own = reader.current.read;
+      const mine = own?.(text);
+      const r = !own ? codeFromQr(text) : mine ? { code: mine } : { error: 'wrong' as const };
       if (!('code' in r)) {
-        setNote(r.error === 'other-site' ? msg().scanner.otherSite : msg().scanner.notOurs);
+        setNote(r.error === 'wrong' ? reader.current.wrong ?? msg().scanner.notOurs : r.error === 'other-site' ? msg().scanner.otherSite : msg().scanner.notOurs);
         return false;
       }
       if (ignored.current?.has(r.code)) return false;

@@ -1,6 +1,6 @@
 import {
   BellIcon, CameraIcon, DownloadIcon, ExpandIcon, ImageIcon, Loader2Icon, MicIcon, MoonIcon, MusicIcon, PlayIcon, Share2Icon,
-  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon,
+  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon, SwitchCameraIcon, MoonStarIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { stageFor, type Ambient, type BabyStatus, type GuestPermission, type Mode } from '../../shared/protocol';
@@ -22,6 +22,9 @@ import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 const AMBIENT: Ambient[] = ['noise', 'heart', 'lullaby'];
+
+/** Night view on the watching phone: a brighter, higher-contrast grey picture that shows more in a dark room. */
+export const NIGHT_VIEW = 'brightness-200 contrast-125 grayscale';
 
 /** Alerts are kept by kind, so the log follows a change of language. */
 type AlertKind = 'security' | 'noSignal' | 'loud' | 'move' | 'camera' | 'time';
@@ -61,6 +64,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   /** Parents can do everything; a guest only what its link allows. */
   const may = (k: GuestPermission) => !guest || guest.allow.includes(k);
   const [snapping, setSnapping] = useState(false);
+  /** Night view: this phone brightens the picture; a parent's baby screen also opens up its camera. */
+  const [night, setNight] = useState(false);
   const [flash, setFlash] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [th, setTh] = useState(() => prefs.get('thresholds', { sound: 60, motion: 25 }));
@@ -294,7 +299,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
         <section className="grid content-start gap-4">
           {approvals}
           <div ref={videoBox} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-black shadow-lg sm:aspect-video">
-            <video ref={feed} playsInline autoPlay muted={muted} className="size-full object-contain" />
+            <video ref={feed} playsInline autoPlay muted={muted} className={cn('size-full object-contain', night && NIGHT_VIEW)} />
             {!live && (
               <div className="absolute inset-0 grid place-items-center text-center text-white">
                 <div className="grid justify-items-center gap-3 px-6">
@@ -328,6 +333,13 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               />
               )}
               {!guest && <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />}
+              {!guest && (st?.cameras ?? 0) > 1 && (
+                <Tool
+                  onClick={() => send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} disabled={!live}
+                  icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera}
+                />
+              )}
+              <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
               {may('photo') && <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>

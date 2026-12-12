@@ -101,6 +101,15 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 - Closing the parent's tab hangs up the call at once, so the baby screen's camera is not left streaming to a closed page.
 - The baby screen shows a small green dot whenever a parent is watching.
 - The parent's camera and microphone are requested only when they tap **Show me** or **Hold to talk**.
+- **Switch camera** and **Night view** are commands in the same encrypted channel, from parents only (a guest's are ignored). Night view on the watching phone is a local filter.
+
+## Car mode (no internet)
+
+- Two phones connect directly, with no server: not for setup and not for media. The app itself loads from the service worker's copy, which caches only the app's own static files (never API answers).
+- There is no server to pass the setup along, so the phones exchange it as QR codes: the car seat phone shows a code, the parent's phone scans it and shows one back, and the car seat phone scans that. Each code carries the phone's local addresses, its ICE credentials and its **DTLS certificate fingerprint**. The call is encrypted with DTLS-SRTP, and because the fingerprints travel by camera, between phones in the same hands, nobody can step into the call. No account, device key or family data is involved or stored.
+- The codes set up only an encrypted data channel. Camera and microphone are then added with a new setup sent inside that channel.
+- Codes are checked strictly before use (only ICE characters, a known hash algorithm, address formats), so a crafted QR code can't add anything else to the session description.
+- Someone who photographs the car seat phone's code could try to answer it, but the car seat phone accepts only the code it scans itself, and the parent's phone accepts only the car seat phone it scanned. Each code works for one connection.
 
 ## Server hardening
 

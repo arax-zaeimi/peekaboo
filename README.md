@@ -4,6 +4,7 @@ One calm place for everything about your baby, made for busy parents who are not
 
 - **Today**: one tap to log a feed (breast with a timer, bottle, solids), sleep (timer), diaper, pumping, temperature, medicine or a note. Shows time since the last feed and diaper, the next nap window for the baby's age, today's totals, a 7-day chart and a timeline. Every parent's phone sees the same log.
 - **Monitor**: any spare tablet or phone becomes a **baby screen** facing the baby. It shows pictures and sounds picked for the baby's age and sends its camera and microphone to the parents. Watch and listen live, get alerts when the baby cries, talk to the baby, take a photo, and tap **Show me** to appear full screen on the baby screen.
+- **Car mode**: put one phone on the car seat and watch from the other, with no internet. The two phones connect to each other directly over a phone's hotspot. Switch between the front and back camera, and use **Night view** in the dark.
 - **Share a live view** with grandparents or a sitter for 15 minutes to 24 hours. They open a link: no account, view only, and you can end it at any time.
 - **Growth**: weight, length and head on the WHO charts with percentiles, and the CDC's milestone checklist for the baby's age.
 - **Health**: the routine vaccine schedule for the family's Canadian province or territory (Public Health Agency of Canada), with due and overdue visits, **Add reminders to my calendar** (a calendar file with an alert a week before each visit), and the last dose of each medicine and the last temperature.
@@ -32,6 +33,17 @@ Video, sound and controls go directly between the family's own devices, encrypte
 **Photos.** Tap **Photo** while watching. The baby screen takes a full-resolution still from its camera and sends it over the encrypted call; tap **Download** or **Share**. Photos are kept only on the parent's phone and never pass through the server.
 
 **A second baby screen.** Start it like the first one, then in **Monitor** tap **Add a baby screen** and scan its code. It moves into the family.
+
+**Switch camera and Night view.** While watching, **Switch camera** changes the baby screen between its front and back camera (the back camera is usually sharper in a dark room). **Night view** brightens the picture on your phone and asks the baby screen's camera to take in as much light as it can. It can't see in complete darkness, because phone cameras have no infrared light; a dim night light is enough.
+
+**Car mode.** For the car, or anywhere without internet. No account is needed.
+
+1. Turn on the hotspot on one phone and join it from the other (mobile data can stay off). The car's own Wi-Fi works too.
+2. On both phones open Peekaboo and tap **Car mode** (on the first screen, in **Monitor**, on the offline screen, or by long-pressing the home screen icon).
+3. On the phone for the car seat, tap **This phone goes on the car seat**, then **Start**. It shows a code.
+4. On your phone, tap **This phone is with me** and scan that code. Your phone shows a code back; tap **Next** on the car seat phone and scan it.
+
+The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera and turn on Night view. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
@@ -129,5 +141,6 @@ test/           Vitest suites
 - **Background alerts.** Alerts work while the parent's page is open, including in a background tab. Push notifications when the browser is fully closed are not built yet. Vaccine reminders use the phone's own calendar instead.
 - **Vaccine schedules** are the routine publicly funded ones for babies and young children. They are a guide: the family's public health unit or doctor has the final word.
 - **iPhone and iPad.** Safari pauses the camera when the baby screen app is in the background. Keep the baby screen in front and plugged in.
+- **Car mode** needs both phones on the same Wi-Fi or hotspot, and both screens on (the app keeps them awake). It has been tested between two browsers on one computer; some phones may not let the browser use the hotspot they run themselves. If the phones can't find each other, run the hotspot on the other phone, or use the car's Wi-Fi. A dropped connection needs the two codes scanned again.
 - **Keeping the app.** Safari may clear a website's storage after 7 days without use. Adding Peekaboo to the home screen prevents this. If it happens, the app asks to set the device up again.
 - **Not a safety device.** Peekaboo is a convenience, not a medical or safety monitor.

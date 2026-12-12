@@ -2,6 +2,7 @@
 // self-hosted fonts. Nothing is loaded from third parties at runtime.
 import * as esbuild from 'esbuild';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -49,12 +50,34 @@ const ctx = await esbuild.context({
   sourcemap: watch ? 'inline' : false,
   legalComments: 'none',
   logLevel: 'info',
+  metafile: true,
 });
 
 if (watch) {
   await ctx.watch();
 } else {
-  await ctx.rebuild();
+  const { metafile } = await ctx.rebuild();
   await ctx.dispose();
   await css;
+  writeServiceWorker(Object.keys(metafile.outputs).map((f) => path.resolve(root, f)));
+}
+
+/**
+ * The service worker keeps the app on the device so it opens without internet (car mode).
+ * Its version is a hash of every file it keeps, so each new build replaces the old copy.
+ */
+function writeServiceWorker(scripts) {
+  const pub = path.join(root, 'public');
+  // Only this build's scripts: older builds leave their chunks in the folder.
+  const files = [...scripts, path.join(out, 'app.css'), ...fs.readdirSync(fontsOut).map((f) => path.join(fontsOut, f)),
+    ...['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'].map((f) => path.join(pub, f))]
+    .map((f) => '/' + path.relative(pub, f).split(path.sep).join('/'))
+    .sort();
+  const hash = crypto.createHash('sha256');
+  for (const f of ['/index.html', ...files]) hash.update(f).update(fs.readFileSync(path.join(pub, f)));
+  const template = fs.readFileSync(path.join(root, 'scripts', 'sw-template.js'), 'utf8');
+  const sw = template
+    .replace('__VERSION__', hash.digest('hex').slice(0, 16))
+    .replace('__FILES__', JSON.stringify(['/', ...files], null, 2));
+  fs.writeFileSync(path.join(pub, 'sw.js'), sw);
 }

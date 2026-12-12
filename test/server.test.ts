@@ -192,6 +192,13 @@ describe('access control', () => {
     expect(nonce(await fetch(base + '/healthz'))).toBeUndefined();
   });
 
+  it('serves car mode as the app page, with no sign-in', async () => {
+    const r = await fetch(base + '/car');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/html');
+    expect(await r.text()).toContain('/assets/main.js');
+  });
+
   it('sends strict security headers', async () => {
     const r = await fetch(base + '/healthz');
     expect(r.headers.get('content-security-policy')).toContain("script-src 'self'");
