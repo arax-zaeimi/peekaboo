@@ -2,6 +2,7 @@
 // and on-device monitoring. The React screen around it only adds the grown-up panel.
 import { stageFor, type BabyCommand, type BabyStatus, type Mode } from '../../shared/protocol.js';
 import { BabyHost } from '../lib/call.js';
+import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
 import { prefs } from '../lib/prefs.js';
 import type { Session } from '../lib/session.js';
 import { sceneById, scenesFor, type Scene } from './scenes.js';
@@ -60,7 +61,11 @@ export class BabyEngine {
     sceneStart: 0,
     showing: null as string | null, // call session whose camera is shown full screen
     paused: false, // the grown-up panel is open
+    facing: 'user' as Facing, // front camera faces the baby when the screen does; back camera is sharper at night
+    night: false,
+    cameras: 0,
   };
+  private switching = false;
 
   constructor(private s: Session, private el: EngineElements, private ev: EngineEvents) {
     this.sounds = warmSounds ?? new Sounds();
@@ -69,6 +74,7 @@ export class BabyEngine {
     this.st.months = prefs.get('months', 2);
     this.st.limitMin = prefs.get('limit', 20);
     this.st.mode = this.st.limitMin === 0 ? 'sleep' : 'play';
+    this.st.facing = prefs.get<Facing>('facing', 'user');
   }
 
   get stage() { return stageFor(this.st.months); }
@@ -78,10 +84,14 @@ export class BabyEngine {
   /** Opens the camera and microphone and starts everything. Throws if the camera is blocked. */
   async start(): Promise<void> {
     this.sounds.unlock();
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+    const audio = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
     });
+    let video: MediaStreamTrack;
+    try { video = await openCamera(this.st.facing); } catch (e) { audio.getTracks().forEach((t) => t.stop()); throw e; }
+    this.st.facing = facingOf(video, this.st.facing);
+    this.stream = new MediaStream([video, ...audio.getAudioTracks()]);
+    void countCameras().then((n) => { this.st.cameras = n; });
     this.el.selfVideo.srcObject = this.stream;
     void this.el.selfVideo.play().catch(() => {});
     try { this.screen = this.el.canvas.captureStream?.(10) ?? null; } catch { this.screen = null; }
@@ -94,6 +104,40 @@ export class BabyEngine {
     this.watchBattery();
     this.bindTouch();
     requestAnimationFrame(this.loop);
+  }
+
+  // ---------- camera ----------
+  /** Switches between the front and back camera. Calls keep going; only the picture changes. */
+  async setCamera(facing: Facing): Promise<void> {
+    const stream = this.stream;
+    if (!stream || this.switching || facing === this.st.facing) return;
+    this.switching = true;
+    const old = stream.getVideoTracks()[0];
+    // Many phones open one camera at a time: close the old one first.
+    old?.stop();
+    let next = await openCamera(facing).catch(() => null);
+    if (!next) {
+      facing = this.st.facing; // that camera wouldn't open: back to the one we had
+      next = await openCamera(facing).catch(() => null);
+      if (!next) { this.switching = false; this.changed(); return; }
+    }
+    if (!this.running || this.stream !== stream) { next.stop(); this.switching = false; return; }
+    if (old) stream.removeTrack(old);
+    stream.addTrack(next);
+    this.st.facing = facingOf(next, facing);
+    prefs.set('facing', this.st.facing);
+    this.el.selfVideo.srcObject = stream;
+    void this.el.selfVideo.play().catch(() => {});
+    await this.host?.replaceVideo(next);
+    if (this.st.night) await setLowLight(next, true);
+    this.switching = false;
+    this.changed();
+  }
+
+  async setNight(on: boolean): Promise<void> {
+    this.st.night = on;
+    await setLowLight(this.stream?.getVideoTracks()[0], on);
+    this.changed();
   }
 
   // ---------- grown-up controls ----------
@@ -205,6 +249,8 @@ export class BabyEngine {
       case 'volume': this.sounds.setVolume(Number(cmd.value)); break;
       case 'show-parent': this.showParent(cmd.on ? session : st.showing === session ? null : st.showing); break;
       case 'photo': void this.sendPhoto(session, String(cmd.id)); break;
+      case 'camera': if (cmd.facing === 'user' || cmd.facing === 'environment') void this.setCamera(cmd.facing); break;
+      case 'night': void this.setNight(!!cmd.on); break;
     }
     this.ev.changed();
   }
@@ -306,10 +352,13 @@ export class BabyEngine {
       volume: this.sounds.volume,
       left: this.left(),
       battery: this.battery,
-      camera: this.stream?.getVideoTracks()[0]?.readyState === 'live',
+      camera: this.switching || this.stream?.getVideoTracks()[0]?.readyState === 'live',
       showingParent: !!st.showing,
       showingParentId: st.showing ? this.host.parentOf(st.showing) : null,
       watching: this.watching,
+      facing: this.st.facing,
+      cameras: this.st.cameras,
+      night: this.st.night,
     });
     this.soundPeak = 0;
     this.motionPeak = 0;

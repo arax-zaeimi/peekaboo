@@ -294,6 +294,8 @@ interface BabySession {
   allow: GuestPermission[];
   dc: RTCDataChannel | null;
   remote: MediaStream;
+  /** Sends this device's camera; swapped in place when the camera changes. */
+  cam: RTCRtpSender | null;
   ready: boolean;
   queue: RTCIceCandidateInit[];
 }
@@ -361,7 +363,7 @@ export class BabyHost {
     const pc = new RTCPeerConnection(await this.ice());
     const guest = parent.role === 'guest';
     const allow = guest ? parent.allow ?? [] : [];
-    const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), ready: false, queue: [] };
+    const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), cam: null, ready: false, queue: [] };
     this.sessions.set(d.session, s);
     pc.ontrack = (e) => {
       // A guest's voice plays only if its link allows talking; its camera never does.
@@ -388,7 +390,10 @@ export class BabyHost {
     };
 
     await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
-    for (const t of stream.getTracks()) pc.addTrack(t, stream); // reuses the offered transceivers
+    for (const t of stream.getTracks()) {
+      const sender = pc.addTrack(t, stream); // reuses the offered transceivers
+      if (t.kind === 'video') s.cam = sender;
+    }
     // A parent that offered a second video line gets the screen picture on it.
     const screen = this.getScreen();
     const screenTx = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video' && !t.sender.track);
@@ -433,6 +438,11 @@ export class BabyHost {
     for (let i = 0; i < n; i++) {
       if (!this.sendTo(session, { type: 'photo', id, i, n, data: b64u(bytes.subarray(i * size, (i + 1) * size)) })) return;
     }
+  }
+
+  /** Puts a new camera track on every call, without reconnecting (front and back camera). */
+  async replaceVideo(track: MediaStreamTrack): Promise<void> {
+    for (const s of this.sessions.values()) await s.cam?.replaceTrack(track).catch(() => {});
   }
 
   broadcast(status: BabyStatus): void {

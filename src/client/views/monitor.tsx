@@ -1,6 +1,6 @@
 // Monitor: baby screens, approvals, shared live views for guests, and adding devices.
 import {
-  CheckIcon, CopyIcon, EyeIcon, LinkIcon, QrCodeIcon, ScanLineIcon, Share2Icon, ShieldAlertIcon, TabletIcon, TimerIcon,
+  CarIcon, CheckIcon, CopyIcon, EyeIcon, LinkIcon, QrCodeIcon, ScanLineIcon, Share2Icon, ShieldAlertIcon, TabletIcon, TimerIcon,
   Trash2Icon, UserPlusIcon, XIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -182,6 +182,15 @@ export function Monitor({ s, approvals }: { s: Session; approvals: ClaimReview[]
           <p className="text-muted-foreground text-sm">{t.home.together}</p>
         </div>
         <Button variant="outline" asChild><a href="#invite">{t.home.invite}</a></Button>
+      </section>
+
+      <section className="bg-card shadow-soft flex flex-wrap items-center gap-4 rounded-2xl border p-5">
+        <span className="bg-secondary text-secondary-foreground grid size-11 place-items-center rounded-xl"><CarIcon className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">{t.car.title}</h2>
+          <p className="text-muted-foreground text-sm">{t.car.entryHint}</p>
+        </div>
+        <Button variant="outline" asChild><a href="/car">{t.car.open}</a></Button>
       </section>
 
       <ShareDialog s={s} open={sharing} onClose={() => setSharing(false)} />

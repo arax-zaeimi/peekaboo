@@ -1,4 +1,4 @@
-import { Loader2Icon, WifiOffIcon } from 'lucide-react';
+import { CarIcon, Loader2Icon, WifiOffIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import type { MeResponse, Role } from '../../shared/protocol';
 import { Centered } from '@/components/page';
@@ -30,7 +30,13 @@ export function Removed() {
 export function Offline({ retry }: { retry: () => void }) {
   const t = useT();
   return (
-    <Notice title={t.notices.offlineTitle} action={<Button size="lg" onClick={retry}><WifiOffIcon /> {t.notices.tryAgain}</Button>}>
+    <Notice title={t.notices.offlineTitle} action={
+      <div className="grid gap-3">
+        <Button size="lg" onClick={retry}><WifiOffIcon /> {t.notices.tryAgain}</Button>
+        <p className="text-muted-foreground"><Rich text={t.notices.carHint} /></p>
+        <Button size="lg" variant="outline" asChild><a href="/car"><CarIcon /> {t.car.entry}</a></Button>
+      </div>
+    }>
       {t.notices.offlineBody}
     </Notice>
   );

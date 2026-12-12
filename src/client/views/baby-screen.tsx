@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, EyeIcon, Loader2Icon, MoonIcon, PlayIcon, QrCodeIcon, SmartphoneIcon, SquareIcon, SunMediumIcon, UnplugIcon, Volume2Icon, XIcon } from 'lucide-react';
+import { CarIcon, CheckCircle2Icon, EyeIcon, Loader2Icon, MoonIcon, PlayIcon, QrCodeIcon, SmartphoneIcon, SquareIcon, SunMediumIcon, UnplugIcon, Volume2Icon, XIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCode } from '../../shared/crypto';
 import { stageFor, type Mode } from '../../shared/protocol';
@@ -104,6 +104,7 @@ function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: 
       <p className="text-muted-foreground text-center text-sm">
         {s.sig.up ? t.baby.parentsOnline(parents) : t.common.connecting}
       </p>
+      <Button variant="ghost" className="text-muted-foreground" asChild><a href="/car"><CarIcon /> {t.car.entry}</a></Button>
       <DisconnectButton s={s} />
       <LanguageSwitch className="self-center" />
     </main>

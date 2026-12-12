@@ -3,6 +3,7 @@ dist/
 data/
 public/assets/
 public/fonts/
+public/sw.js
 .env
 *.db
 *.db-*

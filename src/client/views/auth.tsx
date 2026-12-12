@@ -1,6 +1,6 @@
 // Accounts: the welcome screen, signing up and in, two-step codes, recovery, and the first baby.
 import {
-  ArrowLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, LockIcon, MilkIcon, RulerIcon, SyringeIcon,
+  ArrowLeftIcon, CarIcon, CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, LockIcon, MilkIcon, RulerIcon, SyringeIcon,
   TabletIcon, UserPlusIcon, VideoIcon,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -195,6 +195,7 @@ function AuthWelcome({ notice, google, go, onBabyScreen, onJoin }: {
           <Row icon={<TabletIcon />} title={t.hub.auth.babyScreen} text={t.hub.auth.babyScreenHint} onClick={onBabyScreen} />
         )}
         {onJoin && <Row icon={<UserPlusIcon />} title={t.hub.auth.haveCode} onClick={onJoin} />}
+        <Row icon={<CarIcon />} title={t.car.entry} text={t.car.entryHint} onClick={() => location.assign('/car')} />
       </div>
       <LanguageSwitch className="mx-auto w-full max-w-xs" />
     </AuthShell>

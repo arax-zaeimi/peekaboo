@@ -15,11 +15,13 @@ import { ParentApp } from './views/shell';
 import { BabySetup } from './views/welcome';
 
 const GuestApp = lazy(() => import('./views/guest').then((m) => ({ default: m.GuestApp })));
+const CarMode = lazy(() => import('./views/car').then((m) => ({ default: m.CarMode })));
 
 type Boot =
   | { k: 'language' }
   | { k: 'loading' }
   | { k: 'guest'; d: string }
+  | { k: 'car'; code?: string }
   | { k: 'auth'; initial: AuthStep; notice?: string; features: ServerFeatures }
   | { k: 'baby-setup'; features: ServerFeatures }
   | { k: 'connect'; code?: string; me: MeResponse | null; session?: Session; back?: () => void }
@@ -39,6 +41,8 @@ async function start(): Promise<Boot> {
   // It stays in the address bar, so reloading or "Open in browser" from a chat app still works;
   // the link is already in the guest's messages, and it ends at its time or when revoked.
   if (location.pathname === '/guest') return { k: 'guest', d: location.hash.slice(1) };
+  // Car mode needs no account and no server, so it starts before anything is asked of the server.
+  if (location.pathname === '/car') return { k: 'car', code: location.hash.slice(1) || undefined };
   // Invite links carry the code in the #fragment too.
   const pairing = location.pathname === '/pair' || location.pathname === '/join';
   const code = pairing ? location.hash.slice(1) : undefined;
@@ -59,7 +63,9 @@ async function start(): Promise<Boot> {
 
   let me: MeResponse | null = null;
   try {
-    me = await api.me();
+    // On a hotspot without internet a request can hang for a long time: give up after a while,
+    // so the offline screen (with its way into car mode) shows instead of a spinner.
+    me = await Promise.race([api.me(), new Promise<never>((_, no) => setTimeout(() => no(new ApiError(0, 'timeout')), 12_000))]);
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 401)) return { k: 'offline' };
   }
@@ -111,6 +117,7 @@ export function App() {
     case 'language': return <LanguagePicker onDone={boot} />;
     case 'loading': return <main className="boot"><div className="boot-spinner" aria-hidden /><p className="sr-only">{t.common.loading}</p></main>;
     case 'guest': return <Suspense fallback={<main className="boot"><div className="boot-spinner" aria-hidden /></main>}><GuestApp d={state.d} /></Suspense>;
+    case 'car': return <Suspense fallback={<main className="boot"><div className="boot-spinner" aria-hidden /></main>}><CarMode code={state.code} /></Suspense>;
     case 'auth':
       return (
         <AuthFlow
