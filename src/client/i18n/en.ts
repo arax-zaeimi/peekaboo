@@ -294,7 +294,7 @@ export const en = {
     onScreen: (name: string) => `${name} is on the baby screen`,
     listJoin: ', ',
     tools: {
-      sound: 'Sound', muted: 'Muted', holdToTalk: 'Hold to talk', talking: 'Talking…',
+      sound: 'Sound', muted: 'Muted', talk: 'Talk', stopTalking: 'Stop talking',
       showMe: 'Show me', stopShowing: 'Stop showing me', photo: 'Photo', fullScreen: 'Full screen',
     },
     photos: 'Photos',

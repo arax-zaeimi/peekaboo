@@ -169,6 +169,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
       unsub();
       c.hangup();
       call.current = null;
+      setTalking(false);
       void audioCtx.current?.close();
     };
   }, [babyId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -322,9 +323,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               <Tool on={!muted} onClick={() => { if (muted) unmute(); else setMuted(true); }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
               {may('talk') && (
               <Tool
-                on={talking} icon={<MicIcon />} label={talking ? t.watch.tools.talking : t.watch.tools.holdToTalk}
-                onPointerDown={(e) => { e.preventDefault(); talk(true); }}
-                onPointerUp={() => talking && talk(false)} onPointerLeave={() => talking && talk(false)} onPointerCancel={() => talking && talk(false)}
+                on={talking} icon={<MicIcon />} label={talking ? t.watch.tools.stopTalking : t.watch.tools.talk}
+                onClick={() => talk(!talking)}
               />
               )}
               {!guest && <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />}

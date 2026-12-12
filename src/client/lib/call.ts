@@ -227,7 +227,7 @@ export class ParentCall {
     this.mic?.getAudioTracks().forEach((t) => { t.enabled = this.talking || this.showing; });
   }
 
-  /** Push-to-talk. Asks for the microphone the first time. */
+  /** Turns talking on or off. Asks for the microphone the first time. */
   async setTalk(on: boolean): Promise<void> {
     this.talking = on;
     if (on) await this.ensureMic();

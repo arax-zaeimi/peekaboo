@@ -8,7 +8,7 @@ export interface RosterEntry { id: string; pub: string; role: Role }
 /**
  * What a guest may do besides watching, chosen by the parent who shares the link:
  * screen: change the baby screen (play, rest or sleep, pictures, sounds, volume);
- * talk: hold to talk; photo: take photos.
+ * talk: talk to the baby (tap on, tap off); photo: take photos.
  */
 export type GuestPermission = 'screen' | 'talk' | 'photo';
 export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'photo'];
