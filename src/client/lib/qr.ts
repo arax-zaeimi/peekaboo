@@ -6,7 +6,7 @@ export function drawQr(canvas: HTMLCanvasElement, text: string, cssSize: number)
   qr.addData(text);
   qr.make();
   const n = qr.getModuleCount();
-  const quiet = 2;
+  const quiet = 4; // the standard white margin around the code, which cameras need
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const cell = Math.max(2, Math.floor((cssSize * dpr) / (n + quiet * 2)));
   const size = cell * (n + quiet * 2);
