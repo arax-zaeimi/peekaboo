@@ -256,7 +256,7 @@ function TwoStepCard({ s, a }: { s: Session; a: AccountInfo }) {
       {setup && (
         <form onSubmit={confirm} className="grid gap-4">
           <p className="text-sm">{t.hub.settings.twoStepScan}</p>
-          <QrCode text={setup.uri} size={180} className="mx-auto w-[180px] rounded-xl bg-white p-2" />
+          <QrCode text={setup.uri} size={180} className="mx-auto w-[180px]" />
           <p className="text-muted-foreground text-center text-xs">{t.hub.settings.twoStepKey} <span className="text-foreground font-mono font-bold break-all select-all" dir="ltr">{setup.secret}</span></p>
           <Field label={t.hub.auth.code} htmlFor="tsc"><CodeInput id="tsc" value={code} onChange={setCode} /></Field>
           {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
