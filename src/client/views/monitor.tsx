@@ -1,7 +1,7 @@
 // Monitor: baby screens, approvals, shared live views for guests, and adding devices.
 import {
   CheckIcon, CopyIcon, EyeIcon, LinkIcon, QrCodeIcon, ScanLineIcon, Share2Icon, ShieldAlertIcon, TabletIcon, TimerIcon,
-  UserPlusIcon, XIcon,
+  Trash2Icon, UserPlusIcon, XIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { statements, sign } from '../../shared/crypto';
@@ -165,7 +165,7 @@ export function Monitor({ s, approvals }: { s: Session; approvals: ClaimReview[]
         <SectionTitle action={babies.length > 0 && <Button size="sm" variant="ghost" asChild><a href="#add-screen"><TabletIcon /> {t.hub.monitor.addScreen}</a></Button>}>{t.hub.monitor.screens}</SectionTitle>
         {babies.length ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            {babies.map((d) => <ScreenCard key={d.id} d={d} online={s.online.has(d.id)} />)}
+            {babies.map((d) => <ScreenCard key={d.id} s={s} d={d} online={s.online.has(d.id)} />)}
           </div>
         ) : (
           <Empty icon={<TabletIcon />} title={t.hub.monitor.addScreen} body={t.hub.monitor.addScreenBody}
@@ -189,9 +189,14 @@ export function Monitor({ s, approvals }: { s: Session; approvals: ClaimReview[]
   );
 }
 
-function ScreenCard({ d, online }: { d: FamilyDevice; online: boolean }) {
+function ScreenCard({ s, d, online }: { s: Session; d: FamilyDevice; online: boolean }) {
   const t = useT();
   const live = online && d.trusted;
+  // An old or replaced baby screen can be removed here, without digging through Settings.
+  const remove = async () => {
+    try { await api.remove(d.id); await s.refresh(); toast(msg().settings.removed(d.name)); }
+    catch (e) { toast.error(errorText(e)); }
+  };
   return (
     <div className="bg-card shadow-soft overflow-hidden rounded-2xl border">
       <div className="relative grid aspect-[16/9] place-items-center bg-[oklch(0.22_0.04_275)] text-white">
@@ -201,9 +206,14 @@ function ScreenCard({ d, online }: { d: FamilyDevice; online: boolean }) {
         </span>
       </div>
       <div className="grid gap-3 p-4">
-        <div>
-          <h3 className="font-bold">{d.name}</h3>
-          <p className="text-muted-foreground text-sm">{!d.trusted ? t.home.waitingApproval : online ? t.home.onNow : t.hub.monitor.lastSeen(timeAgo(d.lastSeen))}</p>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate font-bold">{d.name}</h3>
+            <p className="text-muted-foreground text-sm">{!d.trusted ? t.home.waitingApproval : online ? t.home.onNow : t.hub.monitor.lastSeen(timeAgo(d.lastSeen))}</p>
+          </div>
+          <Confirm title={t.hub.settings.removeTitle(d.name)} body={t.hub.settings.removeBody} action={t.hub.settings.remove} onConfirm={remove}>
+            <Button variant="ghost" size="sm" className="text-destructive -me-2"><Trash2Icon /> {t.hub.settings.remove}</Button>
+          </Confirm>
         </div>
         <Button size="lg" asChild={live} disabled={!live}>
           {live ? <a href={`#watch/${d.id}`}><EyeIcon /> {t.hub.monitor.watch}</a> : <span>{t.hub.monitor.turnOn}</span>}
