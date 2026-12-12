@@ -289,7 +289,7 @@ async function limitScreen(sender: RTCRtpSender, track: MediaStreamTrack): Promi
 interface BabySession {
   pc: RTCPeerConnection;
   parentId: string;
-  /** A guest: only what its parent-signed link allows, never video into the room. */
+  /** A guest: only what its parent-signed link allows (its camera only with Show me). */
   guest: boolean;
   allow: GuestPermission[];
   dc: RTCDataChannel | null;
@@ -366,8 +366,9 @@ export class BabyHost {
     const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), cam: null, ready: false, queue: [] };
     this.sessions.set(d.session, s);
     pc.ontrack = (e) => {
-      // A guest's voice plays only if its link allows talking; its camera never does.
-      if (guest && (e.track.kind !== 'audio' || !allow.includes('talk'))) { e.track.stop(); return; }
+      // A guest's voice plays only if its link allows talking or Show me; its camera only with Show me.
+      const ok = e.track.kind === 'audio' ? allow.includes('talk') || allow.includes('show') : allow.includes('show');
+      if (guest && !ok) { e.track.stop(); return; }
       s.remote.addTrack(e.track);
       this.ev.remote(d.session, s.remote);
     };
@@ -447,9 +448,11 @@ export class BabyHost {
 
   broadcast(status: BabyStatus): void {
     const text = JSON.stringify(status);
-    // Guests see the room's levels, not who else is watching.
-    const guestText = JSON.stringify({ ...status, watching: [], showingParentId: null });
-    for (const s of this.sessions.values()) if (s.dc?.readyState === 'open') s.dc.send(s.guest ? guestText : text);
+    // Guests see the room's levels, not who else is watching: only whether it's them on the screen, or someone else.
+    const guestText = (id: string) => JSON.stringify({
+      ...status, watching: [], showingParentId: status.showingParentId ? (status.showingParentId === id ? id : 'someone') : null,
+    });
+    for (const s of this.sessions.values()) if (s.dc?.readyState === 'open') s.dc.send(s.guest ? guestText(s.parentId) : text);
   }
 
   private close(id: string): void {

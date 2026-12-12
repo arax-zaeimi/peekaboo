@@ -298,6 +298,7 @@ export const fa: Messages = {
     alsoWatching: (names) => `هم‌زمان در حال تماشا: ${names}`,
     onScreen: (name) => `${name} روی صفحهٔ کودک است`,
     listJoin: '، ',
+    someone: 'یک نفر',
     tools: {
       sound: 'صدا', muted: 'بی‌صدا', talk: 'صحبت', stopTalking: 'قطع صحبت',
       showMe: 'نمایش من', stopShowing: 'پایان نمایش', photo: 'عکس', fullScreen: 'تمام‌صفحه',

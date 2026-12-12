@@ -8,14 +8,16 @@ export interface RosterEntry { id: string; pub: string; role: Role }
 /**
  * What a guest may do besides watching, chosen by the parent who shares the link:
  * screen: change the baby screen (play, rest or sleep, pictures, sounds, volume);
- * talk: talk to the baby (tap on, tap off); photo: take photos.
+ * talk: talk to the baby (tap on, tap off); photo: take photos;
+ * show: Show me, their camera and voice full screen on the baby screen.
  */
-export type GuestPermission = 'screen' | 'talk' | 'photo';
-export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'photo'];
+export type GuestPermission = 'screen' | 'talk' | 'photo' | 'show';
+export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'show', 'photo'];
 
-/** The baby screen commands each guest permission allows. A guest never changes the age or shows its camera. */
+/** The baby screen commands each guest permission allows. A guest never changes the age or the camera. */
 export function guestMaySend(allow: readonly GuestPermission[], cmd: { type: string }): boolean {
   if (cmd.type === 'photo') return allow.includes('photo');
+  if (cmd.type === 'show-parent') return allow.includes('show');
   return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume'].includes(cmd.type);
 }
 

@@ -37,8 +37,8 @@ interface Photo { url: string; blob: Blob; at: Date }
 interface LogEntry { at: Date; kind: AlertKind; urgent: boolean }
 
 /**
- * `guest`: a shared view. It never shows its own camera on the baby screen or changes the age;
- * talking, photos and changing the screen only if the parent's link allows (the baby screen checks too).
+ * `guest`: a shared view. It never changes the age or the camera; talking, Show me, photos and
+ * changing the screen only if the parent's link allows (the baby screen checks too).
  */
 export function Watch({ session: s, babyId, approvals, guest }: {
   session: Session; babyId: string; approvals?: ReactNode; guest?: { endsAt: number; back?: ReactNode; allow: GuestPermission[] };
@@ -181,7 +181,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const nameOf = (id: string) => s.device(id)?.name ?? '?';
+  const nameOf = (id: string) => s.device(id)?.name ?? msg().watch.someone;
 
   function onStatus(x: BabyStatus) {
     const a = alertState.current;
@@ -332,7 +332,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 onClick={() => talk(!talking)}
               />
               )}
-              {!guest && <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />}
+              {may('show') && <Tool on={showing} onClick={() => void setShow(!showing)} icon={<VideoIcon />} label={showing ? t.watch.tools.stopShowing : t.watch.tools.showMe} />}
               {!guest && (st?.cameras ?? 0) > 1 && (
                 <Tool
                   onClick={() => send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} disabled={!live}

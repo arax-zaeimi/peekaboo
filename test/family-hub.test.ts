@@ -244,6 +244,15 @@ describe('guest links', () => {
     expect((await parent.req<{ shares: { allow: string[] }[] }>('GET', '/api/shares')).data.shares[0]!.allow).toEqual(['screen', 'talk']);
   });
 
+  it('can let a guest use Show me, only when the parent signed it', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    const all = await share(parent, familyId, baby, 60, { allow: ['show', 'talk', 'photo', 'screen'] });
+    expect(all.r.status).toBe(200);
+    expect((await new Client().req<GuestOpenResponse>('POST', '/api/guest/open', { lookupId: all.lookupId })).data.allow).toEqual(['photo', 'screen', 'show', 'talk']);
+    expect((await share(parent, familyId, baby, 60, { allow: ['show'], signedAllow: ['talk'] })).r.status).toBe(400);
+  });
+
   it('refuses permissions the parent did not sign, unknown ones, and repeats', async () => {
     const { parent, familyId } = await newParent();
     const { dev: baby } = await pair(parent, familyId, 'baby');
@@ -261,6 +270,9 @@ describe('guest links', () => {
     expect(guestMaySend(['screen'], { type: 'volume' })).toBe(true);
     expect(guestMaySend(['screen'], { type: 'age' })).toBe(false);
     expect(guestMaySend(['screen', 'talk', 'photo'], { type: 'show-parent' })).toBe(false);
+    expect(guestMaySend(['show'], { type: 'show-parent' })).toBe(true);
+    expect(guestMaySend(['screen', 'talk', 'photo', 'show'], { type: 'camera' })).toBe(false);
+    expect(guestMaySend(['screen', 'talk', 'photo', 'show'], { type: 'age' })).toBe(false);
     expect(guestMaySend(['screen'], { type: 'photo' })).toBe(false);
     expect(guestMaySend(['photo'], { type: 'photo' })).toBe(true);
   });
