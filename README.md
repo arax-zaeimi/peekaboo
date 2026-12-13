@@ -40,6 +40,10 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 **Car mode.** For the car, or anywhere without internet. No account is needed.
 
+*With internet, nothing to scan.* If the car seat phone is one of your family's baby screens and a phone in the car has internet (a hotspot from a phone with mobile data is enough), use the family way. On the baby screen, open **Car mode** and tap **Start car seat standby**: its screen stays dark, and its camera starts by itself when someone in the family watches. On your phone, **Car mode** lists your baby screens; tap **Watch**. It is the same end-to-end encrypted call as the Monitor. A web page can't turn a phone's camera on while Peekaboo is closed or the phone is locked, so leave Peekaboo open on the car seat phone (plugged in, if you can).
+
+*Without internet, phone to phone:*
+
 1. Turn on the hotspot on one phone and join it from the other (mobile data can stay off). The car's own Wi-Fi works too.
 2. On both phones open Peekaboo and tap **Car mode** (on the first screen, in **Monitor**, on the offline screen, or by long-pressing the home screen icon).
 3. On the phone for the car seat, tap **This phone goes on the car seat**, then **Start**. It shows a code.

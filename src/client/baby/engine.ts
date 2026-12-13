@@ -76,7 +76,8 @@ export class BabyEngine {
     this.ctx = el.canvas.getContext('2d')!;
     this.st.months = prefs.get('months', 2);
     this.st.limitMin = prefs.get('limit', 20);
-    this.st.mode = this.st.limitMin === 0 ? 'sleep' : 'play';
+    // Car seat standby starts dark; parents can still change the screen from their phone.
+    this.st.mode = this.st.limitMin === 0 || prefs.get('carStandby', false) ? 'sleep' : 'play';
     this.st.facing = prefs.get<Facing>('facing', 'user');
   }
 

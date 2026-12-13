@@ -20,6 +20,7 @@ import { clampLight, lightColor } from '@/lib/light';
 import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, type LinkState } from '@/lib/direct';
 import { prefs } from '@/lib/prefs';
 import { cn } from '@/lib/utils';
+import { FamilyCar, useFamily } from './car-family';
 import { NIGHT_VIEW } from './watch';
 
 const HOLD_MS = 1500;
@@ -37,6 +38,7 @@ export function CarMode({ code }: { code?: string }) {
 
 function Choose({ pick }: { pick: (r: 'seat' | 'parent') => void }) {
   const t = useT();
+  const family = useFamily();
   return (
     <Centered>
       <Button variant="ghost" size="sm" className="self-start" asChild><a href="/"><ArrowLeftIcon className="flip-rtl" /> {t.common.back}</a></Button>
@@ -45,6 +47,8 @@ function Choose({ pick }: { pick: (r: 'seat' | 'parent') => void }) {
         <h1 className="text-3xl font-extrabold tracking-tight">{t.car.title}</h1>
         <p className="text-muted-foreground">{t.car.intro}</p>
       </div>
+      <FamilyCar s={family} />
+      {family && <h2 className="-mb-2 text-lg font-bold">{t.car.family.direct}</h2>}
       <Alert variant="info">
         <WifiIcon />
         <AlertDescription>
@@ -545,7 +549,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
           <div className="absolute inset-x-0 bottom-0 grid gap-2 bg-gradient-to-t from-black/80 to-transparent p-3 pt-10 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {light > 0 && <LightControl onDark level={light} send={(level) => link.current?.send({ type: 'light', level })} className="mx-auto w-full max-w-md rounded-xl bg-black/60 p-3" />}
             <SoundBar value={st?.sound ?? 0} label={t.watch.sound} />
-            <div className="flex justify-center gap-1.5 sm:gap-2">
+            <div className="flex justify-center-safe gap-1.5 overflow-x-auto [scrollbar-width:none] sm:gap-2">
               <Tool on={!muted} onClick={() => { const v = feed.current; const m = !muted; setMuted(m); if (v && !m) { v.muted = false; void v.play().catch(() => {}); } }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
               <Tool on={talking} onClick={() => void talk(!talking)} icon={<MicIcon />} label={talking ? t.watch.tools.stopTalking : t.watch.tools.talk} />
               {(st?.cameras ?? 0) > 1 && (
@@ -621,7 +625,7 @@ function Tool({ on, icon, label, ...props }: { on?: boolean; icon: ReactNode; la
   return (
     <button
       type="button" aria-pressed={on}
-      className={cn('flex min-w-14 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
+      className={cn('flex min-w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
         on ? 'bg-primary' : 'bg-white/15 hover:bg-white/25')}
       {...props}
     >
