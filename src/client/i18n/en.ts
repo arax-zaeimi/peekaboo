@@ -415,6 +415,17 @@ export const en = {
     notAnswerCode: 'That’s not the right code. Scan the code on your other phone.',
     battery: (level: number, charging: boolean) => `Battery ${level}%${charging ? ', charging' : ''}`,
     loud: 'Your baby is making noise',
+    remember: {
+      seatShow: (phone: string) => `On your **${phone}**, open car mode, tap **This phone is with me** and scan this code. The phones remember each other, so there’s no code to scan back.`,
+      seatWaiting: 'Waiting for your phone…',
+      twoCodes: 'Use two codes instead',
+      quick: (phone: string) => `Connecting to the car seat ${phone}…`,
+      quickFailedTitle: 'Couldn’t connect the quick way',
+      otherPhoneTitle: 'This car seat phone is waiting for another phone',
+      quickFailed: 'On the car seat phone, tap **Use two codes instead**, then scan its new code.',
+      forget: 'Forget remembered phones',
+      forgotten: 'Done. Next time the phones scan each other’s codes again.',
+    },
     family: {
       looking: 'Looking for your family’s phones…',
       watchTitle: 'Watch over the internet',

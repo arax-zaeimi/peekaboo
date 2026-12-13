@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fpFromHex, fpTag, newCredentials } from '../src/client/lib/car-memory.js';
 import { codeFromCarQr, pack, readSdp, unpack, writeSdp } from '../src/client/lib/direct.js';
 
 const FP = Array.from({ length: 32 }, (_, i) => ((i * 37 + 11) & 255).toString(16).padStart(2, '0').toUpperCase()).join(':');
@@ -120,5 +121,38 @@ describe('car mode codes', () => {
     expect(codeFromCarQr(offer, 'answer')).toBeNull();
     expect(codeFromCarQr(answer, 'answer')).toBe(answer);
     expect(codeFromCarQr('ABCD-EFGH', 'offer')).toBeNull();
+  });
+
+  it('says in a car seat code which remembered phone it expects, and older phones ignore it', () => {
+    const p = readSdp('offer', CHROME_OFFER);
+    const code = pack({ ...p, expect: 'AbC_d-1234' });
+    expect(code.endsWith('~r.AbC_d-1234')).toBe(true);
+    const back = unpack(code)!;
+    expect(back.expect).toBe('AbC_d-1234');
+    expect(back.candidates).toEqual(p.candidates); // not taken for an address
+    expect(unpack(pack(p))!.expect).toBeUndefined();
+    // An answer never carries one, and odd tags are ignored.
+    expect(unpack(pack({ ...readSdp('answer', FIREFOX_ANSWER), expect: 'AbC_d-1234' }))!.expect).toBeUndefined();
+    expect(unpack(code.replace('r.AbC_d-1234', 'r.x\r\na=evil'))!.expect).toBeUndefined();
+    // And the SDP made from it is exactly the one made without it.
+    expect(writeSdp(back).replace(/^o=.*$/m, '')).toBe(writeSdp(unpack(pack(p))!).replace(/^o=.*$/m, ''));
+  });
+});
+
+describe('remembered phones', () => {
+  it('makes ICE credentials browsers accept, different every time', () => {
+    const a = newCredentials(), b = newCredentials();
+    expect(a.ufrag).toMatch(/^[A-Za-z0-9]{16}$/);
+    expect(a.pwd).toMatch(/^[A-Za-z0-9]{32}$/);
+    expect(a.ufrag).not.toBe(b.ufrag);
+    expect(a.pwd).not.toBe(b.pwd);
+  });
+
+  it('keeps fingerprints in the same form the codes use', () => {
+    const p = readSdp('offer', CHROME_OFFER);
+    const fp = fpFromHex(FP);
+    expect(unpack(pack(p))!.fp).toEqual(p.fp);
+    expect(pack(p).split('~')[6]).toBe(fp);
+    expect(fpTag(fp)).toBe(fp.slice(0, 10));
   });
 });

@@ -9,6 +9,10 @@
 //
 // To keep the codes small and easy to scan, they set up only an encrypted data channel. Camera
 // and microphone are added once that channel is open, with the new setup sent over it.
+//
+// Phones that connected before can skip the second code (see car-memory.ts): the car seat phone
+// already knows the parent's phone, so it says in its code which phone it expects, and the
+// parent's phone answers with the ICE username and password they agreed on last time.
 import { b64u, unb64u } from '../../shared/crypto.js';
 
 const VERSION = '1';
@@ -26,6 +30,8 @@ export interface Packed {
   setup: 'actpass' | 'active' | 'passive';
   /** host:port, host may be IPv4, IPv6 or an mDNS name (….local). */
   candidates: string[];
+  /** Car seat code only: the tag of the remembered parent's phone it will connect to without a code back. */
+  expect?: string;
 }
 
 const SETUP = { actpass: 'c', active: 'a', passive: 'p' } as const;
@@ -52,9 +58,12 @@ export function readSdp(type: 'offer' | 'answer', sdp: string): Packed {
   };
 }
 
-/** The short text inside a QR code. `~` never appears in any of the parts. */
+/**
+ * The short text inside a QR code. `~` never appears in any of the parts. The optional `r.<tag>`
+ * part goes last: an older Peekaboo reads it as an address that doesn't parse, and skips it.
+ */
 export function pack(p: Packed): string {
-  return [VERSION, p.type === 'offer' ? 'o' : 'a', p.mid, p.ufrag, p.pwd, p.alg, b64u(p.fp), SETUP[p.setup], ...p.candidates].join(SEP);
+  return [VERSION, p.type === 'offer' ? 'o' : 'a', p.mid, p.ufrag, p.pwd, p.alg, b64u(p.fp), SETUP[p.setup], ...p.candidates, ...(p.expect ? [`r.${p.expect}`] : [])].join(SEP);
 }
 
 export function unpack(text: string): Packed | null {
@@ -68,7 +77,11 @@ export function unpack(text: string): Packed | null {
   try { bytes = unb64u(fp); } catch { return null; }
   if (bytes.length < 20 || bytes.length > 64) return null;
   const ok = candidates.filter((c) => /^(\[?[0-9A-Fa-f:.]+\]?|[0-9A-Za-z-]+\.local):\d{1,5}$/.test(c));
-  return { type: t === 'o' ? 'offer' : 'answer', mid, ufrag, pwd, alg, fp: bytes, setup: SETUP_BACK[setup]!, candidates: ok.slice(0, MAX_CANDIDATES) };
+  const expect = candidates.find((c) => /^r\.[A-Za-z0-9_-]{6,32}$/.test(c))?.slice(2);
+  return {
+    type: t === 'o' ? 'offer' : 'answer', mid, ufrag, pwd, alg, fp: bytes, setup: SETUP_BACK[setup]!, candidates: ok.slice(0, MAX_CANDIDATES),
+    ...(t === 'o' && expect ? { expect } : {}),
+  };
 }
 
 /** Builds a complete data-channel SDP back from a code, in the form every browser accepts. */
@@ -146,15 +159,16 @@ function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
  * adds its camera and microphone. The parent's phone answers, and talks back on the same line.
  */
 export class DirectLink {
-  readonly pc = new RTCPeerConnection({ iceServers: [] });
+  readonly pc: RTCPeerConnection;
   private dc: RTCDataChannel | null = null;
   private remote = new MediaStream();
   private negotiating: Promise<void> = Promise.resolve();
   private lostTimer = 0;
   state: LinkState = 'new';
 
-  constructor(private role: 'seat' | 'parent', private ev: LinkEvents) {
-    const pc = this.pc;
+  /** `cert`: this phone's lasting certificate (car-memory.ts), so the other phone can remember it. */
+  constructor(private role: 'seat' | 'parent', private ev: LinkEvents, cert?: RTCCertificate) {
+    const pc = this.pc = new RTCPeerConnection({ iceServers: [], ...(cert ? { certificates: [cert] } : {}) });
     if (role === 'seat') this.bind(pc.createDataChannel('car', { ordered: true }));
     else pc.ondatachannel = (e) => this.bind(e.channel);
     pc.ontrack = (e) => {
@@ -190,22 +204,41 @@ export class DirectLink {
     };
   }
 
-  /** Car seat phone: the first code. */
-  async offer(): Promise<string> {
+  /**
+   * Car seat phone: the first code. With `parent`, a phone it remembers: the code says so, and
+   * this phone takes that phone's answer from memory, so the parent's phone only has to scan.
+   */
+  async offer(parent?: Remembered): Promise<string> {
     await this.pc.setLocalDescription(await this.pc.createOffer());
     await gathered(this.pc);
     const p = readSdp('offer', this.pc.localDescription!.sdp);
     if (!p.candidates.length) throw new NoNetworkError();
-    return pack(p);
+    if (!parent) return pack(p);
+    // No addresses: the parent's phone reaches out to this one, and is let in by its key alone.
+    const answer: Packed = { type: 'answer', mid: p.mid, ufrag: parent.ufrag, pwd: parent.pwd, alg: parent.alg, fp: unb64u(parent.fp), setup: 'active', candidates: [] };
+    await this.pc.setRemoteDescription({ type: 'answer', sdp: writeSdp(answer) });
+    this.set('connecting');
+    return pack({ ...p, expect: parent.tag });
   }
 
-  /** Parent's phone: reads the car seat phone's code and makes the code to show back. */
-  async answer(code: string): Promise<string> {
+  /**
+   * Parent's phone: reads the car seat phone's code and makes the code to show back. With `creds`
+   * (a car seat phone that remembers this one), it answers with the agreed ICE username and
+   * password instead, and there is nothing to show back. Throws QuickRefusedError if the browser
+   * won't use them.
+   */
+  async answer(code: string, creds?: { ufrag: string; pwd: string }): Promise<string> {
     const offer = unpack(code);
     if (offer?.type !== 'offer') throw new Error('not-a-car-code');
     this.set('connecting');
     await this.pc.setRemoteDescription({ type: 'offer', sdp: writeSdp(offer) });
-    await this.pc.setLocalDescription(await this.pc.createAnswer());
+    const made = await this.pc.createAnswer();
+    if (creds) {
+      const sdp = (made.sdp ?? '').replace(/^a=ice-ufrag:.*$/gm, `a=ice-ufrag:${creds.ufrag}`).replace(/^a=ice-pwd:.*$/gm, `a=ice-pwd:${creds.pwd}`);
+      try { await this.pc.setLocalDescription({ type: 'answer', sdp }); } catch { throw new QuickRefusedError(); }
+      return '';
+    }
+    await this.pc.setLocalDescription(made);
     await gathered(this.pc);
     const p = readSdp('answer', this.pc.localDescription!.sdp);
     if (!p.candidates.length) throw new NoNetworkError();
@@ -263,6 +296,20 @@ export class DirectLink {
     this.dc?.close();
     this.pc.close();
   }
+}
+
+/** What a car seat phone needs about the parent's phone it remembers (see car-memory.ts). */
+export interface Remembered { alg: string; fp: string; ufrag: string; pwd: string; tag: string }
+
+/** The other phone's certificate fingerprint as the connection sees it, base64url (to remember it). */
+export function remoteFingerprint(pc: RTCPeerConnection): { alg: string; fp: string } | null {
+  const m = pc.remoteDescription?.sdp.match(/^a=fingerprint:(\S+) ([0-9A-Fa-f:]+)/m);
+  return m ? { alg: m[1]!.toLowerCase(), fp: b64u(Uint8Array.from(m[2]!.split(':').map((h) => parseInt(h, 16)))) } : null;
+}
+
+/** This browser wouldn't answer with the remembered ICE username and password. */
+export class QuickRefusedError extends Error {
+  constructor() { super('quick-refused'); }
 }
 
 /** The phone has no Wi-Fi or hotspot address, so there is nothing to connect over. */
