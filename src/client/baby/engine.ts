@@ -3,6 +3,7 @@
 import { stageFor, type BabyCommand, type BabyStatus, type Mode } from '../../shared/protocol.js';
 import { BabyHost } from '../lib/call.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
+import { clampLight, lightColor } from '../lib/light.js';
 import { prefs } from '../lib/prefs.js';
 import type { Session } from '../lib/session.js';
 import { sceneById, scenesFor, type Scene } from './scenes.js';
@@ -63,6 +64,8 @@ export class BabyEngine {
     paused: false, // the grown-up panel is open
     facing: 'user' as Facing, // front camera faces the baby when the screen does; back camera is sharper at night
     night: false,
+    /** Night light, 0 to 100. Always starts off. */
+    light: 0,
     cameras: 0,
   };
   private switching = false;
@@ -137,6 +140,17 @@ export class BabyEngine {
   async setNight(on: boolean): Promise<void> {
     this.st.night = on;
     await setLowLight(this.stream?.getVideoTracks()[0], on);
+    this.changed();
+  }
+
+  /**
+   * The night light: the whole screen glows warm amber instead of the scenes. It lights the baby
+   * only from the front, so turning it on also switches to the front camera.
+   */
+  setLight(level: number): void {
+    const was = this.st.light;
+    this.st.light = clampLight(level);
+    if (!was && this.st.light && this.st.facing !== 'user') void this.setCamera('user');
     this.changed();
   }
 
@@ -251,6 +265,7 @@ export class BabyEngine {
       case 'photo': void this.sendPhoto(session, String(cmd.id)); break;
       case 'camera': if (cmd.facing === 'user' || cmd.facing === 'environment') void this.setCamera(cmd.facing); break;
       case 'night': void this.setNight(!!cmd.on); break;
+      case 'light': this.setLight(cmd.level); break;
     }
     this.ev.changed();
   }
@@ -359,6 +374,7 @@ export class BabyEngine {
       facing: this.st.facing,
       cameras: this.st.cameras,
       night: this.st.night,
+      light: this.st.light,
     });
     this.soundPeak = 0;
     this.motionPeak = 0;
@@ -411,6 +427,7 @@ export class BabyEngine {
       if (st.showing) this.drawNight(w, h, now, false);
       else if (st.mode === 'play' && this.scene) this.scene.frame(this.ctx, w, h, now - st.sceneStart, dt);
       else this.drawNight(w, h, now, st.mode === 'rest');
+      if (st.light) { this.ctx.fillStyle = lightColor(st.light); this.ctx.fillRect(0, 0, w, h); }
     }
     requestAnimationFrame(this.loop);
   };

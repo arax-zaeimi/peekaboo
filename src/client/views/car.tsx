@@ -3,7 +3,7 @@
 // no account and no server (see lib/direct.ts). The page itself is kept on the phone by the
 // service worker, so it opens without internet too.
 import {
-  ArrowLeftIcon, CameraIcon, ExpandIcon, EyeIcon, Loader2Icon, MicIcon, MoonStarIcon, QrCodeIcon, RefreshCwIcon,
+  ArrowLeftIcon, CameraIcon, ExpandIcon, EyeIcon, LampIcon, Loader2Icon, MicIcon, MoonStarIcon, QrCodeIcon, RefreshCwIcon,
   ScanLineIcon, SettingsIcon, SquareIcon, SwitchCameraIcon, Volume2Icon, VolumeXIcon, WifiIcon, XIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -11,10 +11,12 @@ import { Centered } from '@/components/page';
 import { QrCode } from '@/components/qr-code';
 import { Scanner } from '@/components/scanner';
 import { Logo } from '@/components/logo';
+import { LightControl, savedLight } from '@/components/night-light';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Rich, digits, t as msg, useT } from '@/i18n';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '@/lib/camera';
+import { clampLight, lightColor } from '@/lib/light';
 import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, type LinkState } from '@/lib/direct';
 import { prefs } from '@/lib/prefs';
 import { cn } from '@/lib/utils';
@@ -23,7 +25,7 @@ import { NIGHT_VIEW } from './watch';
 const HOLD_MS = 1500;
 
 /** What the car seat phone reports every second. */
-interface SeatStatus { sound: number; battery: { level: number; charging: boolean } | null; facing: Facing; cameras: number; night: boolean }
+interface SeatStatus { sound: number; battery: { level: number; charging: boolean } | null; facing: Facing; cameras: number; night: boolean; light: number }
 
 /** `code`: the car seat phone's code, when a phone's camera app opened its link. */
 export function CarMode({ code }: { code?: string }) {
@@ -121,9 +123,13 @@ function CarSeat({ back }: { back: () => void }) {
   const voice = useRef<HTMLAudioElement>(null);
   const voiceStream = useRef<MediaStream | null>(null);
   const audio = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
-  const st = useRef<SeatStatus>({ sound: 0, battery: null, facing: prefs.get<Facing>('carFacing', 'user'), cameras: 0, night: false });
+  const st = useRef<SeatStatus>({ sound: 0, battery: null, facing: prefs.get<Facing>('carFacing', 'user'), cameras: 0, night: false, light: 0 });
   const [, bump] = useState(0);
   useWakeLock(step !== 'intro');
+  // The night light: the screen glows warm amber at the level the parent's phone sets.
+  const glow = useRef<HTMLDivElement>(null);
+  const light = st.current.light;
+  useEffect(() => { if (glow.current) glow.current.style.backgroundColor = lightColor(light); }, [light, step]);
 
   const stopCamera = () => {
     media.current?.stream.getVideoTracks().forEach((tr) => tr.stop());
@@ -235,6 +241,12 @@ function CarSeat({ back }: { back: () => void }) {
     else if (m.type === 'night') {
       st.current.night = !!m.on;
       void setLowLight(media.current?.stream.getVideoTracks()[0], st.current.night);
+    } else if (m.type === 'light') {
+      const was = st.current.light;
+      st.current.light = clampLight(m.level);
+      // The screen lights the baby only from the front.
+      if (!was && st.current.light && st.current.facing !== 'user') void setCamera('user');
+      bump((n) => n + 1);
     }
   }
 
@@ -287,7 +299,8 @@ function CarSeat({ back }: { back: () => void }) {
         onPointerDown={() => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); void voice.current?.play().catch(() => {}); }}
       >
         <audio ref={voice} autoPlay />
-        <div className="grid h-full place-items-center p-8 text-center">
+        <div ref={glow} className="absolute inset-0 transition-colors duration-500" />
+        <div className={cn('relative grid h-full place-items-center p-8 text-center', light > 0 && 'invisible')}>
           <div className={cn('grid max-w-sm justify-items-center gap-3 transition-opacity duration-[3s]', dim ? 'opacity-10' : 'opacity-40')}>
             <span className="live-dot bg-success size-2.5 rounded-full" />
             <p className="font-bold">{err || t.car.live}</p>
@@ -406,6 +419,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
   const [talking, setTalking] = useState(false);
   const [night, setNight] = useState(false);
   const [loud, setLoud] = useState(false);
+  const light = st?.light ?? 0;
   const link = useRef<DirectLink | null>(null);
   const feed = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -529,6 +543,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
           {loud && <div className="bg-primary absolute inset-x-4 top-20 rounded-xl px-4 py-3 text-center font-bold shadow-lg">{t.car.loud}</div>}
           {err && <div className="absolute inset-x-4 top-20 rounded-xl bg-black/70 px-4 py-3 text-center text-sm">{err}</div>}
           <div className="absolute inset-x-0 bottom-0 grid gap-2 bg-gradient-to-t from-black/80 to-transparent p-3 pt-10 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {light > 0 && <LightControl onDark level={light} send={(level) => link.current?.send({ type: 'light', level })} className="mx-auto w-full max-w-md rounded-xl bg-black/60 p-3" />}
             <SoundBar value={st?.sound ?? 0} label={t.watch.sound} />
             <div className="flex justify-center gap-1.5 sm:gap-2">
               <Tool on={!muted} onClick={() => { const v = feed.current; const m = !muted; setMuted(m); if (v && !m) { v.muted = false; void v.play().catch(() => {}); } }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
@@ -537,6 +552,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
                 <Tool onClick={() => link.current?.send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera} />
               )}
               <Tool on={night} onClick={() => { const on = !night; setNight(on); link.current?.send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
+              {st && 'light' in st && <Tool on={light > 0} onClick={() => link.current?.send({ type: 'light', level: light ? 0 : savedLight() })} icon={<LampIcon />} label={t.watch.tools.light} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
           </div>

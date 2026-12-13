@@ -4,7 +4,7 @@ One calm place for everything about your baby, made for busy parents who are not
 
 - **Today**: one tap to log a feed (breast with a timer, bottle, solids), sleep (timer), diaper, pumping, temperature, medicine or a note. Shows time since the last feed and diaper, the next nap window for the baby's age, today's totals, a 7-day chart and a timeline. Every parent's phone sees the same log.
 - **Monitor**: any spare tablet or phone becomes a **baby screen** facing the baby. It shows pictures and sounds picked for the baby's age and sends its camera and microphone to the parents. Watch and listen live, get alerts when the baby cries, talk to the baby, take a photo, and tap **Show me** to appear full screen on the baby screen.
-- **Car mode**: put one phone on the car seat and watch from the other, with no internet. The two phones connect to each other directly over a phone's hotspot. Switch between the front and back camera, and use **Night view** in the dark.
+- **Car mode**: put one phone on the car seat and watch from the other, with no internet. The two phones connect to each other directly over a phone's hotspot. Switch between the front and back camera, and use **Night view** and the **Night light** in the dark.
 - **Share a live view** with grandparents or a sitter for 15 minutes to 24 hours. They open a link: no account, view only unless you choose more (change the screen, talk, **Show me**, photos), and you can end it at any time.
 - **Growth**: weight, length and head on the WHO charts with percentiles, and the CDC's milestone checklist for the baby's age.
 - **Health**: the routine vaccine schedule for the family's Canadian province or territory (Public Health Agency of Canada), with due and overdue visits, **Add reminders to my calendar** (a calendar file with an alert a week before each visit), and the last dose of each medicine and the last temperature.
@@ -34,7 +34,9 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 **A second baby screen.** Start it like the first one, then in **Monitor** tap **Add a baby screen** and scan its code. It moves into the family.
 
-**Switch camera and Night view.** While watching, **Switch camera** changes the baby screen between its front and back camera (the back camera is usually sharper in a dark room). **Night view** brightens the picture on your phone and asks the baby screen's camera to take in as much light as it can. It can't see in complete darkness, because phone cameras have no infrared light; a dim night light is enough.
+**Switch camera and Night view.** While watching, **Switch camera** changes the baby screen between its front and back camera (the back camera is usually sharper in a dark room). **Night view** brightens the picture on your phone and asks the baby screen's camera to take in as much light as it can. It can't see in complete darkness, because phone cameras have no infrared light; a dim light is enough.
+
+**Night light.** Tap **Night light** and the baby screen glows a soft, warm amber, and you set how bright with a slider. It switches the baby screen to its front camera, which faces the same way as the screen. The brightest it gets is that phone's own screen brightness, which a web page can't change. Peekaboo never turns on a phone's flashlight: it can't be dimmed, and it would shine straight into your baby's eyes.
 
 **Car mode.** For the car, or anywhere without internet. No account is needed.
 
@@ -43,7 +45,7 @@ Video, sound and controls go directly between the family's own devices, encrypte
 3. On the phone for the car seat, tap **This phone goes on the car seat**, then **Start**. It shows a code.
 4. On your phone, tap **This phone is with me** and scan that code. Your phone shows a code back; tap **Next** on the car seat phone and scan it.
 
-The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera and turn on Night view. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
+The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera, and turn on Night view and the Night light. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
