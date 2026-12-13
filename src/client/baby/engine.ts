@@ -5,6 +5,7 @@ import { BabyHost } from '../lib/call.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
 import { clampLight, lightColor } from '../lib/light.js';
 import { prefs } from '../lib/prefs.js';
+import { openWithSpeaker, preferSpeaker } from '../lib/speaker.js';
 import type { Session } from '../lib/session.js';
 import { sceneById, scenesFor, type Scene } from './scenes.js';
 import { Sounds } from './sounds.js';
@@ -49,6 +50,8 @@ export class BabyEngine {
   private timers: number[] = [];
   private wakeLock: WakeLockSentinel | null = null;
   private remoteStreams = new Map<string, MediaStream>();
+  /** Call sessions of parents talking right now. */
+  private talkers = new Set<string>();
   private battery: BabyStatus['battery'] = null;
   private soundPeak = 0;
   private motionPeak = 0;
@@ -88,9 +91,10 @@ export class BabyEngine {
   /** Opens the camera and microphone and starts everything. Throws if the camera is blocked. */
   async start(): Promise<void> {
     this.sounds.unlock();
-    const audio = await navigator.mediaDevices.getUserMedia({
+    // The parents' voices and the lullabies must come out of the loudspeaker, not the earpiece.
+    const audio = await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-    });
+    }));
     let video: MediaStreamTrack;
     try { video = await openCamera(this.st.facing); } catch (e) { audio.getTracks().forEach((t) => t.stop()); throw e; }
     this.st.facing = facingOf(video, this.st.facing);
@@ -214,6 +218,7 @@ export class BabyEngine {
         this.el.voices.querySelector(`[data-session="${CSS.escape(session)}"]`)?.remove();
         if (!rs) {
           this.remoteStreams.delete(session);
+          this.setTalking(session, false);
           if (this.st.showing === session) this.showParent(null);
           return;
         }
@@ -225,9 +230,25 @@ export class BabyEngine {
         a.srcObject = rs;
         this.el.voices.append(a);
         void a.play().catch(() => {});
+        preferSpeaker();
         if (this.st.showing === session) this.showParent(session);
       },
     }, () => this.screen?.getVideoTracks()[0] ?? null);
+  }
+
+  /**
+   * A parent talks: lullabies, noise and the heartbeat stop (they stay off afterwards; parents can
+   * turn them on again), and the scenes stay quiet until every parent has stopped talking.
+   */
+  private setTalking(session: string, on: boolean): void {
+    if (on) {
+      this.talkers.add(session);
+      this.sounds.stopAll();
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+    } else {
+      this.talkers.delete(session);
+    }
+    this.sounds.hushed = this.talkers.size > 0;
   }
 
   private showParent(session: string | null): void {
@@ -262,6 +283,7 @@ export class BabyEngine {
         if (cmd.on) this.sounds.start(cmd.sound); else this.sounds.stop(cmd.sound);
         break;
       case 'volume': this.sounds.setVolume(Number(cmd.value)); break;
+      case 'talk': this.setTalking(session, !!cmd.on); break;
       case 'show-parent': this.showParent(cmd.on ? session : st.showing === session ? null : st.showing); break;
       case 'photo': void this.sendPhoto(session, String(cmd.id)); break;
       case 'camera': if (cmd.facing === 'user' || cmd.facing === 'environment') void this.setCamera(cmd.facing); break;
@@ -452,7 +474,11 @@ export class BabyEngine {
     this.scene?.move?.(e.clientX, e.clientY, performance.now() / 1000 - this.st.sceneStart);
   };
 
-  private onVis = (): void => { if (document.visibilityState === 'visible') void this.lock(); };
+  private onVis = (): void => {
+    if (document.visibilityState !== 'visible') return;
+    void this.lock();
+    preferSpeaker();
+  };
 
   private async lock(): Promise<void> {
     try { this.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* unsupported */ }

@@ -42,6 +42,9 @@ export const api = {
   adopt: (lookupId: string) => call('POST', '/api/invites/adopt', { lookupId }),
   openInvite: (lookupId: string) => call<OpenInviteResponse>('POST', '/api/invites/open', { lookupId }),
   claimInvite: (b: { lookupId: string; pub: string; name: string; joinMac: string }) => call<{ id: string; familyId: string; role: Role }>('POST', '/api/invites/claim', b),
+  /** A parent of another family moves into the family of this invite (finished when a parent there approves). */
+  moveToFamily: (b: { lookupId: string; pub: string; name: string; joinMac: string }) => call<{ id: string; familyId: string; role: Role }>('POST', '/api/invites/move', b),
+  leavePreview: () => call<{ alone: boolean; babies: string[]; screens: string[] }>('GET', '/api/family/leave-preview'),
   pending: () => call<{ claims: PendingClaim[] }>('GET', '/api/invites/pending'),
   endorse: (deviceId: string, sig: string) => call('POST', '/api/endorse', { deviceId, sig }),
   rename: (deviceId: string, name: string) => call('POST', '/api/devices/rename', { deviceId, name }),

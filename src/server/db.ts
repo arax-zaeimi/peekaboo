@@ -232,6 +232,14 @@ export class Store {
         this.db.exec('PRAGMA user_version = 3');
       });
     }
+    if (version < 4) {
+      // Version 4: a parent of another family asked to move into this one. Remembers the device it
+      // came from, until a parent here approves and the move is finished.
+      this.tx(() => {
+        this.db.exec('ALTER TABLE devices ADD COLUMN moving_from TEXT');
+        this.db.exec('PRAGMA user_version = 4');
+      });
+    }
   }
 
   tx<T>(fn: () => T): T {
@@ -398,15 +406,87 @@ export class Store {
   }
 
   /** Atomically claims an invite and creates the new device. Returns the invite's family, or undefined. */
-  claimInvite(lookupId: string, d: { id: string; name: string; pub: string; tokenHash: string; expiresAt: number | null; agent: string | null }, joinMac: string):
+  /**
+   * `move`: a parent device of another family is moving here (with its account, if any). The new
+   * device remembers where it came from; nothing else changes until a parent here approves it.
+   */
+  claimInvite(lookupId: string, d: { id: string; name: string; pub: string; tokenHash: string; expiresAt: number | null; agent: string | null }, joinMac: string,
+    move?: { fromDevice: string; fromFamily: string; accountId: string | null }):
     { familyId: string; role: Role; inviterId: string } | undefined {
     return this.tx(() => {
       const r = this.db.prepare('SELECT * FROM invites WHERE lookup_id = ?').get(lookupId) as InviteRow | undefined;
       if (!r || r.claimed_by || r.expires_at <= Date.now()) return undefined;
-      this.db.prepare('INSERT INTO devices (id, family_id, role, name, pub, token_hash, created_at, expires_at, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(d.id, r.family_id, r.role, d.name, d.pub, d.tokenHash, Date.now(), r.role === 'parent' ? d.expiresAt : null, d.agent);
+      if (move && (r.role !== 'parent' || r.family_id === move.fromFamily)) return undefined;
+      this.db.prepare(`INSERT INTO devices (id, family_id, role, name, pub, token_hash, created_at, expires_at, agent, account_id, moving_from)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(d.id, r.family_id, r.role, d.name, d.pub, d.tokenHash, Date.now(), r.role === 'parent' ? d.expiresAt : null, d.agent,
+          move?.accountId ?? null, move?.fromDevice ?? null);
       this.db.prepare('UPDATE invites SET claimed_by = ?, join_mac = ? WHERE lookup_id = ?').run(d.id, joinMac, lookupId);
       return { familyId: r.family_id, role: r.role, inviterId: r.inviter_id };
+    });
+  }
+
+  /**
+   * What leaving this family would leave behind, for a parent device about to move to another
+   * family. `alone`: no other parent stays, so the baby records go along.
+   */
+  leavePreview(deviceId: string): { alone: boolean; babies: string[]; screens: string[] } {
+    const dv = this.device(deviceId)!;
+    const mine = new Set([dv.id, ...(dv.account_id ? this.accountDevices(dv.account_id) : [])]);
+    const all = this.familyDevices(dv.family_id);
+    const alone = !all.some((x) => x.role === 'parent' && x.approved && !mine.has(x.id))
+      && !this.familyAccounts(dv.family_id).some((a) => a.id !== dv.account_id);
+    return {
+      alone,
+      babies: alone ? this.babies(dv.family_id).map((b) => b.name) : [],
+      screens: all.filter((x) => x.role === 'baby').map((x) => x.name),
+    };
+  }
+
+  /**
+   * Finishes a move once a parent of the new family approved the device: the account (if any)
+   * belongs to the new family from now on, and its devices in the old family are removed. If no
+   * parent is left in the old family, its baby records come along: a baby with the same name here
+   * gets the records added to it, others come over as they are. An old family with no devices
+   * left is closed. Baby screens stay behind, with no parents, so a parent can scan them again.
+   */
+  completeMove(deviceId: string): { from: string; to: string; removed: string[]; babies: number; closed: boolean } | undefined {
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT family_id, account_id, moving_from FROM devices WHERE id = ?').get(deviceId) as
+        { family_id: string; account_id: string | null; moving_from: string | null } | undefined;
+      if (!row?.moving_from) return undefined;
+      this.db.prepare('UPDATE devices SET moving_from = NULL WHERE id = ?').run(deviceId);
+      const to = row.family_id;
+      const old = this.device(row.moving_from);
+      const from = old?.family_id ?? (row.account_id ? this.account(row.account_id)?.family_id ?? null : null);
+      if (row.account_id) this.db.prepare('UPDATE accounts SET family_id = ? WHERE id = ?').run(to, row.account_id);
+      if (!from || from === to) return undefined;
+
+      const removed = (this.db.prepare('SELECT id FROM devices WHERE family_id = ? AND (id = ? OR (account_id IS NOT NULL AND account_id = ?))')
+        .all(from, row.moving_from, row.account_id) as { id: string }[]).map((r) => r.id);
+      for (const id of removed) this.removeDevice(id);
+
+      const parentsLeft = (this.db.prepare("SELECT COUNT(*) AS n FROM devices WHERE family_id = ? AND role = 'parent' AND approved = 1").get(from) as { n: number }).n;
+      const accountsLeft = this.familyAccounts(from).length;
+      let babies = 0, closed = false;
+      if (!parentsLeft && !accountsLeft) {
+        const key = (n: string) => n.trim().toLocaleLowerCase();
+        const here = this.babies(to);
+        for (const b of this.babies(from)) {
+          const same = here.find((x) => key(x.name) === key(b.name));
+          if (same) {
+            this.db.prepare('UPDATE entries SET baby_id = ?, family_id = ? WHERE baby_id = ?').run(same.id, to, b.id);
+            this.db.prepare('DELETE FROM babies WHERE id = ?').run(b.id);
+          } else {
+            this.db.prepare('UPDATE babies SET family_id = ? WHERE id = ?').run(to, b.id);
+            this.db.prepare('UPDATE entries SET family_id = ? WHERE baby_id = ?').run(to, b.id);
+          }
+          babies++;
+        }
+        const left = (this.db.prepare("SELECT COUNT(*) AS n FROM devices WHERE family_id = ? AND role != 'guest'").get(from) as { n: number }).n;
+        if (!left) { this.deleteFamily(from); closed = true; }
+      }
+      return { from, to, removed, babies, closed };
     });
   }
 

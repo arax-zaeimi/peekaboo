@@ -155,6 +155,36 @@ export function createApp(deps: Deps) {
       },
     },
 
+    // A parent of another family opened this family's invite and chose to move here (see
+    // Store.completeMove). Like a claim, but this browser's old device and account come along
+    // once a parent here approves.
+    'GET /api/family/leave-preview': {
+      auth: 'parent',
+      handler: (ctx) => store.leavePreview(ctx.device!.id),
+    },
+
+    'POST /api/invites/move': {
+      auth: 'parent',
+      async handler(ctx) {
+        if (!limits.invite.take(ctx.ip)) throw new HttpError(429, 'Too many attempts. Please wait 10 minutes.');
+        const b = parse(S.ClaimInvite, ctx.body);
+        const dv = ctx.device!;
+        const id = await fingerprint(b.pub);
+        if (store.deviceExists(id)) throw new HttpError(409, 'This device is already set up.');
+        const inv = store.liveInvite(b.lookupId);
+        if (inv?.family_id === dv.family_id) throw new HttpError(409, 'You are already in this family.');
+        const token = newToken();
+        const expiresAt = inv ? parentExpiry(deps, inv.family_id) : null;
+        const r = store.claimInvite(b.lookupId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token), expiresAt, agent: agentLabel(ctx.req.headers['user-agent']) }, b.joinMac,
+          { fromDevice: dv.id, fromFamily: dv.family_id, accountId: dv.account_id });
+        if (!r) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
+        setDeviceCookie(ctx.req, ctx.res, cfg, token, expiresAt);
+        hub.notifyDevice(r.inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
+        hub.notifyFamily(r.familyId, { t: 'devices-changed' });
+        return { id, familyId: r.familyId, role: r.role };
+      },
+    },
+
     'POST /api/invites/vouch': {
       auth: 'device',
       handler(ctx) {
@@ -213,6 +243,13 @@ export function createApp(deps: Deps) {
         const ok = await verify(dv.pub, statements.endorse(dv.family_id, target.id, target.pub, target.role), b.sig);
         if (!ok) throw new HttpError(400, 'Signature check failed.');
         store.addEndorsement(target.id, dv.id, b.sig);
+        const moved = store.completeMove(target.id);
+        if (moved) {
+          for (const id of moved.removed) hub.disconnectDevice(id);
+          if (moved.closed) hub.disconnectFamily(moved.from);
+          else hub.notifyFamily(moved.from, { t: 'devices-changed' });
+          if (moved.babies) hub.notifyFamily(moved.to, { t: 'care-changed', babyId: null });
+        }
         hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
       },

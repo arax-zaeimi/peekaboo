@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
-import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, openInvite, reviewClaims, vouch, type OpenedInvite } from '@/lib/identity';
+import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, moveToFamily, openInvite, reviewClaims, vouch, type OpenedInvite } from '@/lib/identity';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { Waiting } from './notices';
@@ -23,6 +23,7 @@ type Step =
   | { k: 'join'; inv: OpenedInvite }
   | { k: 'waiting'; inv: OpenedInvite }
   | { k: 'adopt'; inv: OpenedInvite }
+  | { k: 'move'; inv: OpenedInvite }
   | { k: 'adopting'; inv: OpenedInvite }
   | { k: 'adopted'; name: string }
   | { k: 'same' }
@@ -57,6 +58,8 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
         setStep({ k: 'same' });
       }
       else if (me.device.role === 'parent' && session && canAdopt(inv)) setStep({ k: 'adopt', inv });
+      // A parent of another family was invited as a parent: offer to move into that family.
+      else if (me.device.role === 'parent' && me.device.approved && session && inv.info.role === 'parent') setStep({ k: 'move', inv });
       else setStep({ k: 'other' });
     } catch (e) {
       failed.current.add(c);
@@ -74,6 +77,7 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
     case 'join': return <JoinForm inv={step.inv} onJoined={() => setStep({ k: 'waiting', inv: step.inv })} cancel={() => setStep({ k: 'scan' })} />;
     case 'waiting': return <Waiting who={{ name: step.inv.info.inviterName, role: step.inv.info.inviterRole }} />;
     case 'adopt': return <AdoptForm inv={step.inv} session={session!} onStart={() => setStep({ k: 'adopting', inv: step.inv })} onDone={(name) => setStep({ k: 'adopted', name })} onError={(error) => setStep({ k: 'scan', error })} />;
+    case 'move': return <MoveForm inv={step.inv} me={me!} session={session!} onMoved={() => setStep({ k: 'waiting', inv: step.inv })} />;
     case 'adopting':
       return (
         <Centered className="items-center text-center">
@@ -238,6 +242,52 @@ function AdoptForm({ inv, session, onStart, onDone, onError }: {
         </CardContent>
       </Card>
       <p className="text-muted-foreground text-center text-sm">{t.connect.codeLine(formatCode(inv.code))}</p>
+    </Centered>
+  );
+}
+
+/**
+ * A parent who already has a family of their own opened another family's invite. Say plainly
+ * what joining means before anything happens: their account moves, and what comes along.
+ */
+function MoveForm({ inv, me, session, onMoved }: { inv: OpenedInvite; me: MeResponse; session: Session; onMoved: () => void }) {
+  const t = useT();
+  const [plan, setPlan] = useState<{ alone: boolean; babies: string[]; screens: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const who = inv.info.inviterName;
+  useEffect(() => { api.leavePreview().then(setPlan).catch((e) => setErr(errorText(e))); }, []);
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await moveToFamily(inv, me.device.name);
+      // The old device goes away once the move is approved; its session must not react to that
+      // (it would wipe the new key).
+      session.close();
+      prefs.set('justJoined', true);
+      onMoved();
+    } catch (e) { setErr(errorText(e)); setBusy(false); }
+  };
+  const list = (xs: string[]) => xs.join(msg().watch.listJoin);
+  return (
+    <Centered>
+      <div className="text-success flex items-center gap-2 font-bold"><ShieldCheckIcon className="size-5" /> {t.connect.verified}</div>
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t.connect.moveTitle}</h1>
+        <p className="text-muted-foreground mt-2"><Rich text={t.connect.moveBody(who)} /></p>
+      </div>
+      {plan && (
+        <ul className="bg-card shadow-soft grid list-disc gap-2 rounded-2xl border p-5 ps-9 text-sm">
+          {plan.alone && plan.babies.length > 0 && <li>{t.connect.moveBabies(list(plan.babies))}</li>}
+          {!plan.alone && <li>{t.connect.moveStays}</li>}
+          {plan.alone && plan.screens.length > 0 && <li>{t.connect.moveScreens(list(plan.screens))}</li>}
+          <li><Rich text={t.connect.moveApproval(who)} /></li>
+        </ul>
+      )}
+      {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
+      <Button size="xl" onClick={() => void go()} disabled={busy || !plan}>{busy ? t.connect.connectingButton : <><UserPlusIcon /> {t.connect.moveButton}</>}</Button>
+      <Button variant="ghost" asChild><a href="/">{t.connect.moveStay}</a></Button>
     </Centered>
   );
 }

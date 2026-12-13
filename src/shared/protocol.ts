@@ -18,6 +18,7 @@ export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 
 export function guestMaySend(allow: readonly GuestPermission[], cmd: { type: string }): boolean {
   if (cmd.type === 'photo') return allow.includes('photo');
   if (cmd.type === 'show-parent') return allow.includes('show');
+  if (cmd.type === 'talk') return allow.includes('talk') || allow.includes('show');
   return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume', 'light'].includes(cmd.type);
 }
 
@@ -153,6 +154,8 @@ export type BabyCommand =
   | { type: 'ambient'; sound: Ambient; on: boolean }
   | { type: 'volume'; value: number }
   | { type: 'show-parent'; on: boolean }
+  /** A parent started or stopped talking: the baby screen stops its sounds so the baby hears them. */
+  | { type: 'talk'; on: boolean }
   /** Asks the baby screen for a full-quality still from its own camera. */
   | { type: 'photo'; id: string }
   /** Front (user) or back (environment) camera. */

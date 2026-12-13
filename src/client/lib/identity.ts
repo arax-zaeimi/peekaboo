@@ -205,6 +205,21 @@ export async function joinFamily(inv: OpenedInvite, name: string): Promise<void>
 }
 
 /**
+ * A parent of another family moves into the invite's family. This browser gets a new device key
+ * for the new family; the old one is kept until the server has accepted the move, so a failure
+ * leaves this phone as it was.
+ */
+export async function moveToFamily(inv: OpenedInvite, name: string): Promise<void> {
+  const id = await generateDeviceKey();
+  const joinMac = await mac(inv.macKey, statements.join(inv.lookupId, id.id, id.pub, 'parent'));
+  await api.moveToFamily({ lookupId: inv.lookupId, pub: id.pub, name, joinMac });
+  await kv.clear();
+  await kv.set('identity', id);
+  await requestPersistence();
+  await pin(inv.info.roster);
+}
+
+/**
  * A signed-in parent device that a baby screen does not trust yet scanned that baby screen's
  * code. It trusts the screen from the verified roster, and proves it holds the code so the
  * screen endorses it in turn.

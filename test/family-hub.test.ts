@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { b64u, generateDeviceKey, guestFragment, guestSecretFrom, inviteKeys, mac, randomId, sign, statements, verify } from '../src/shared/crypto.js';
+import { b64u, generateDeviceKey, guestFragment, guestSecretFrom, inviteKeys, mac, newInviteCode, randomId, sign, statements, verify } from '../src/shared/crypto.js';
 import { guestMaySend, type GuestOpenResponse, type MeResponse } from '../src/shared/protocol.js';
 import { ageOf, percentile, summarize, valueAtZ, type Entry } from '../src/shared/care.js';
 import { VACCINE_SCHEDULE, MILESTONES } from '../src/shared/care-content.js';
@@ -275,6 +275,10 @@ describe('guest links', () => {
     expect(guestMaySend(['screen', 'talk', 'photo', 'show'], { type: 'age' })).toBe(false);
     expect(guestMaySend(['screen'], { type: 'photo' })).toBe(false);
     expect(guestMaySend(['photo'], { type: 'photo' })).toBe(true);
+    // A guest who may talk also quiets the baby screen's sounds while talking.
+    expect(guestMaySend(['talk'], { type: 'talk' })).toBe(true);
+    expect(guestMaySend(['show'], { type: 'talk' })).toBe(true);
+    expect(guestMaySend(['screen', 'photo'], { type: 'talk' })).toBe(false);
   });
 
   it('lets a guest watch one baby screen, and nothing else', async () => {
@@ -632,5 +636,96 @@ describe('guest link fragment', () => {
   it('refuses a link that lost characters', () => {
     expect(guestSecretFrom(d.slice(0, 42))).toBeNull();
     expect(guestSecretFrom('')).toBeNull();
+  });
+});
+
+describe('two parents with their own families', () => {
+  /** Parent A makes an invite link; the device `who` (in another family) opens it and asks to move. */
+  async function moveVia(inviter: Client, familyId: string, who: Client) {
+    const code = newInviteCode();
+    const { lookupId, macKey } = await inviteKeys(code);
+    const roster = [{ id: inviter.key.id, pub: inviter.key.pub, role: 'parent' as const }];
+    const rosterMac = await mac(macKey, statements.roster(familyId, 'parent', roster));
+    expect((await inviter.req('POST', '/api/invites', { lookupId, role: 'parent', roster, rosterMac, ttl: 'long' })).status).toBe(200);
+    const next = await generateDeviceKey();
+    const joinMac = await mac(macKey, statements.join(lookupId, next.id, next.pub, 'parent'));
+    const r = await who.req('POST', '/api/invites/move', { lookupId, pub: next.pub, name: 'B phone', joinMac });
+    return { r, next, lookupId };
+  }
+
+  it('moves a parent account into the other family once that family approves, and brings the records along', async () => {
+    const a = await newParent('A phone');
+    const b = await newParent('B phone');
+    // B has the same baby (same name) and one more; one record each.
+    const bBabies = (await b.parent.req('GET', '/api/babies')).data.babies as { id: string; name: string }[];
+    const at = Date.now() - 60_000;
+    expect((await b.parent.req('POST', '/api/entries', { babyId: bBabies[0]!.id, at, end: at, data: { type: 'diaper', wet: true, dirty: false } })).status).toBe(200);
+    const leo = (await b.parent.req('POST', '/api/babies', { profile: { ...BABY, name: 'Leo' } })).data.id as string;
+    expect((await b.parent.req('POST', '/api/entries', { babyId: leo, at, end: at, data: { type: 'diaper', wet: false, dirty: true } })).status).toBe(200);
+
+    const preview = await b.parent.req('GET', '/api/family/leave-preview');
+    expect(preview.data).toEqual({ alone: true, babies: ['Ava', 'Leo'], screens: [] });
+
+    const oldJar = new Map(b.parent.jar);
+    const { r, next } = await moveVia(a.parent, a.familyId, b.parent);
+    expect(r.status).toBe(200);
+    // Nothing moves before A says yes.
+    let me = (await b.parent.req<MeResponse>('GET', '/api/me')).data;
+    expect(me.device).toMatchObject({ id: next.id, familyId: a.familyId, approved: false });
+    expect(srv.store.account(srv.store.device(next.id)!.account_id!)!.family_id).toBe(b.familyId);
+    expect(srv.store.babies(a.familyId).length).toBe(1);
+
+    const claim = (await a.parent.req('GET', '/api/invites/pending')).data.claims.find((c: { device: { id: string } }) => c.device.id === next.id);
+    const sig = await sign(a.parent.key.privateKey, statements.endorse(a.familyId, next.id, next.pub, 'parent'));
+    expect((await a.parent.req('POST', '/api/endorse', { deviceId: claim.device.id, sig })).status).toBe(200);
+
+    me = (await b.parent.req<MeResponse>('GET', '/api/me')).data;
+    expect(me.device).toMatchObject({ familyId: a.familyId, approved: true });
+    expect(me.account?.email).toBe(b.email);
+    const family = (await a.parent.req('GET', '/api/account')).data.family as { email: string }[];
+    expect(family.map((x) => x.email).sort()).toEqual([a.email, b.email].sort());
+    // Same-name babies are put together; the other one comes over as it is.
+    const babies = srv.store.babies(a.familyId);
+    expect(babies.map((x) => x.name).sort()).toEqual(['Ava', 'Leo']);
+    const ava = babies.find((x) => x.name === 'Ava')!;
+    expect(srv.store.entriesOfType(a.familyId, ava.id, ['diaper']).length).toBe(1);
+    expect(srv.store.entriesOfType(a.familyId, leo, ['diaper']).length).toBe(1);
+    // The old family had nothing left, so it is gone, and the old device no longer works.
+    expect(srv.store.familyDevices(b.familyId)).toEqual([]);
+    const old = new Client(); old.key = b.parent.key; old.jar = oldJar;
+    expect((await old.req('GET', '/api/me')).status).toBe(401);
+    // Signing in again on another phone lands in the new family.
+    const phone = await secondPhone(b.email);
+    expect((await phone.req<MeResponse>('GET', '/api/me')).data.device.familyId).toBe(a.familyId);
+  });
+
+  it('leaves the records with a parent who stays behind, and keeps a baby screen there', async () => {
+    const a = await newParent('A phone');
+    const b = await newParent('B phone');
+    const { dev: screen } = await pair(b.parent, b.familyId, 'baby', 'Nursery');
+    const { dev: grandma } = await pair(b.parent, b.familyId, 'parent', 'Grandma');
+    expect((await b.parent.req('GET', '/api/family/leave-preview')).data).toEqual({ alone: false, babies: [], screens: ['Nursery'] });
+    const { r, next } = await moveVia(a.parent, a.familyId, b.parent);
+    expect(r.status).toBe(200);
+    const sig = await sign(a.parent.key.privateKey, statements.endorse(a.familyId, next.id, next.pub, 'parent'));
+    expect((await a.parent.req('POST', '/api/endorse', { deviceId: next.id, sig })).status).toBe(200);
+    expect(srv.store.babies(b.familyId).length).toBe(1);
+    expect(srv.store.babies(a.familyId).length).toBe(1);
+    expect((await grandma.req<MeResponse>('GET', '/api/me')).data.devices.map((d) => d.name).sort()).toEqual(['Grandma', 'Nursery']);
+    expect((await screen.req('GET', '/api/me')).status).toBe(200);
+  });
+
+  it('refuses a move into the same family, or with a code for a baby screen', async () => {
+    const a = await newParent('A phone');
+    expect((await moveVia(a.parent, a.familyId, a.parent)).r.status).toBe(409);
+    const b = await newParent('B phone');
+    const code = newInviteCode();
+    const { lookupId, macKey } = await inviteKeys(code);
+    const roster = [{ id: a.parent.key.id, pub: a.parent.key.pub, role: 'parent' as const }];
+    const rosterMac = await mac(macKey, statements.roster(a.familyId, 'baby', roster));
+    expect((await a.parent.req('POST', '/api/invites', { lookupId, role: 'baby', roster, rosterMac })).status).toBe(200);
+    const next = await generateDeviceKey();
+    const joinMac = await mac(macKey, statements.join(lookupId, next.id, next.pub, 'parent'));
+    expect((await b.parent.req('POST', '/api/invites/move', { lookupId, pub: next.pub, name: 'B', joinMac })).status).toBe(404);
   });
 });

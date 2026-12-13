@@ -1,10 +1,11 @@
 import { CarIcon, CheckCircle2Icon, EyeIcon, Loader2Icon, MoonIcon, PlayIcon, QrCodeIcon, SmartphoneIcon, SquareIcon, SunMediumIcon, UnplugIcon, Volume2Icon, XIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCode } from '../../shared/crypto';
-import { stageFor, type Mode } from '../../shared/protocol';
+import type { Mode } from '../../shared/protocol';
 import { moving } from '@/app';
 import { BabyEngine, prepareFromTap } from '@/baby/engine';
 import { LanguageSwitch } from '@/components/language';
+import { AgeSetting, AgeStepper } from '@/components/age-picker';
 import { Brand } from '@/components/logo';
 import { QrCode } from '@/components/qr-code';
 import { toast } from '@/components/toaster';
@@ -17,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
@@ -89,9 +89,8 @@ function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: 
         <p className="text-muted-foreground mt-2">{t.baby.placeIntro}</p>
       </div>
       <div className="grid gap-2">
-        <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(months)}</span></Label>
-        <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => { setMonths(v[0]!); prefs.set('months', v[0]!); }} aria-label={t.babySetup.ageAria} />
-        <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
+        <Label>{t.babySetup.ageTitle}</Label>
+        <AgeStepper months={months} onChange={(m) => { setMonths(m); prefs.set('months', m); }} />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="limit">{t.babySetup.screenTime}</Label>
@@ -382,9 +381,7 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
                   <ToggleGroupItem value="sleep"><MoonIcon /> {t.modes.sleep}</ToggleGroupItem>
                 </ToggleGroup>
                 <div className="grid gap-2">
-                  <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(st.months)}</span></Label>
-                  <Slider min={0} max={36} step={1} value={[st.months]} onValueChange={(v) => { engine.setAge(v[0]!); bump((n) => n + 1); }} aria-label={t.babySetup.ageAria} />
-                  <p className="text-muted-foreground text-sm">{t.stages[stageFor(st.months).id]!.note}</p>
+                  <AgeSetting months={st.months} onSave={(m) => { engine.setAge(m); bump((n) => n + 1); }} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="plimit">{t.babySetup.screenTime}</Label>

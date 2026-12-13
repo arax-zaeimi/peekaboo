@@ -8,6 +8,7 @@
 import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
 import { guestMaySend, type BabyCommand, type BabyMessage, type BabyStatus, type GuestPermission, type PhotoChunk, type Role, type SignalData } from '../../shared/protocol.js';
 import type { Signaling } from './signaling.js';
+import { openWithSpeaker } from './speaker.js';
 
 /**
  * `until`: for a guest, when its parent-signed permission ends (checked here, not just by the server).
@@ -113,7 +114,10 @@ export class ParentCall {
         else if (m?.type === 'photo') this.onPhotoChunk(m);
       } catch { /* ignore */ }
     };
-    dc.onopen = () => { if (this.showing) this.send({ type: 'show-parent', on: true }); };
+    dc.onopen = () => {
+      if (this.showing) this.send({ type: 'show-parent', on: true });
+      if (this.talking) this.send({ type: 'talk', on: true });
+    };
 
     const remote = new MediaStream();
     pc.ontrack = (e) => {
@@ -218,7 +222,8 @@ export class ParentCall {
 
   private async ensureMic(): Promise<void> {
     if (this.mic) return;
-    this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Opening the microphone must not move the baby's sound to the earpiece.
+    this.mic = await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
     this.mic.getAudioTracks().forEach((t) => { t.enabled = false; });
     await this.aSender?.replaceTrack(this.mic.getAudioTracks()[0] ?? null);
   }
@@ -232,12 +237,14 @@ export class ParentCall {
     this.talking = on;
     if (on) await this.ensureMic();
     this.applyMic();
+    // The baby screen stops lullabies and noise, so the baby hears this parent's voice.
+    this.send({ type: 'talk', on });
   }
 
   /** Shows this device's camera full screen on the baby screen (a two-way video call). */
   async setShowMe(on: boolean): Promise<MediaStream | null> {
     if (on) {
-      this.cam ??= await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      this.cam ??= await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } }));
       await this.ensureMic();
       await this.vSender?.replaceTrack(this.cam.getVideoTracks()[0] ?? null);
       this.showing = true;
