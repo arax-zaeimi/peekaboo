@@ -387,6 +387,7 @@ export const fa: Messages = {
 
   // Names parents see in the scene list. The scenes themselves (and the words they say) stay in English.
   scenes: {
+    ladybug: 'کفشدوزک چوبی',
     rings: 'دایره‌های هم‌مرکز',
     checker: 'شطرنجی',
     face: 'صورت',
