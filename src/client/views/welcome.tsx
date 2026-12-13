@@ -1,13 +1,12 @@
 import { ArrowLeftIcon, PlayIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { stageFor } from '../../shared/protocol';
 import { Centered } from '@/components/page';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
+import { AgeStepper } from '@/components/age-picker';
 import { prepareFromTap } from '@/baby/engine';
 import { errorText, guessDeviceName } from '@/lib/device';
 import { useT } from '@/i18n';
@@ -57,9 +56,8 @@ export function BabySetup({ back, onDone }: { back: () => void; onDone: () => vo
           <p className="text-muted-foreground text-sm">{t.babySetup.nameHelp}</p>
         </div>
         <div className="grid gap-2">
-          <Label>{t.babySetup.ageLabel} <span className="text-primary">{t.age(months)}</span></Label>
-          <Slider min={0} max={36} step={1} value={[months]} onValueChange={(v) => setMonths(v[0]!)} aria-label={t.babySetup.ageAria} />
-          <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
+          <Label>{t.babySetup.ageTitle}</Label>
+          <AgeStepper months={months} onChange={setMonths} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="limit">{t.babySetup.screenTime}</Label>

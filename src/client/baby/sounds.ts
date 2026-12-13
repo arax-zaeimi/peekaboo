@@ -23,8 +23,11 @@ export class Sounds {
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
   }
 
-  tone(freq: number, { at = 0, dur = 0.6, type = 'sine' as OscillatorType, gain = 0.25, attack = 0.02 } = {}): void {
-    if (!this.ctx || !this.master) return;
+  /** While a parent talks, the scenes' own sounds wait (the baby should hear the parent). */
+  hushed = false;
+
+  tone(freq: number, { at = 0, dur = 0.6, type = 'sine' as OscillatorType, gain = 0.25, attack = 0.02, out = null as AudioNode | null } = {}): void {
+    if (!this.ctx || !this.master || (this.hushed && !out)) return;
     const t = this.ctx.currentTime + at;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -33,7 +36,7 @@ export class Sounds {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(out ?? this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -47,7 +50,7 @@ export class Sounds {
   }
 
   pop(): void {
-    if (!this.ctx || !this.master) return;
+    if (!this.ctx || !this.master || this.hushed) return;
     const t = this.ctx.currentTime;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -112,14 +115,35 @@ export class Sounds {
     };
   }
 
+  /**
+   * A loop's own volume control. Its notes are scheduled ahead of time, so stopping a loop must
+   * also silence the notes already scheduled: fade this out and cut it off.
+   */
+  private bus(): { out: GainNode; stop(): void } {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    out.connect(this.master!);
+    return {
+      out,
+      stop: () => {
+        const t = ctx.currentTime;
+        out.gain.cancelScheduledValues(t);
+        out.gain.setValueAtTime(out.gain.value, t);
+        out.gain.linearRampToValueAtTime(0, t + 0.3);
+        setTimeout(() => out.disconnect(), 400);
+      },
+    };
+  }
+
   private startHeartbeat(): { stop(): void } {
+    const bus = this.bus();
     const beat = () => {
-      this.tone(55, { dur: 0.18, gain: 0.5, attack: 0.01 });
-      this.tone(50, { at: 0.28, dur: 0.22, gain: 0.35, attack: 0.01 });
+      this.tone(55, { dur: 0.18, gain: 0.5, attack: 0.01, out: bus.out });
+      this.tone(50, { at: 0.28, dur: 0.22, gain: 0.35, attack: 0.01, out: bus.out });
     };
     beat();
     const id = window.setInterval(beat, 1000); // about 60 bpm, like a resting adult heart
-    return { stop: () => clearInterval(id) };
+    return { stop: () => { clearInterval(id); bus.stop(); } };
   }
 
   private startLullaby(): { stop(): void } {
@@ -127,18 +151,19 @@ export class Sounds {
     const C = 523.25, D = 587.33, E = 659.25, F = 698.46, G = 783.99, A = 880;
     const tune = [C, C, G, G, A, A, G, 0, F, F, E, E, D, D, C, 0, G, G, F, F, E, E, D, 0, G, G, F, F, E, E, D, 0];
     const step = 0.55;
+    const bus = this.bus();
     const play = () => tune.forEach((f, i) => {
       if (!f) return;
-      this.tone(f, { at: i * step, dur: 1.4, gain: 0.12, type: 'triangle' });
-      this.tone(f / 2, { at: i * step, dur: 1.0, gain: 0.04 });
+      this.tone(f, { at: i * step, dur: 1.4, gain: 0.12, type: 'triangle', out: bus.out });
+      this.tone(f / 2, { at: i * step, dur: 1.0, gain: 0.04, out: bus.out });
     });
     play();
     const id = window.setInterval(play, tune.length * step * 1000 + 1500);
-    return { stop: () => clearInterval(id) };
+    return { stop: () => { clearInterval(id); bus.stop(); } };
   }
 
   say(text: string): void {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window) || this.hushed) return;
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 0.8;
     u.pitch = 1.3;

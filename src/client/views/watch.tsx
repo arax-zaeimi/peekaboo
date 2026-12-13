@@ -3,8 +3,9 @@ import {
   SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon, SwitchCameraIcon, MoonStarIcon, LampIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { stageFor, type Ambient, type BabyStatus, type GuestPermission, type Mode } from '../../shared/protocol';
+import type { Ambient, BabyStatus, GuestPermission, Mode } from '../../shared/protocol';
 import { ALL_SCENES } from '@/baby/scenes';
+import { AgeSetting } from '@/components/age-picker';
 import { LightControl, savedLight } from '@/components/night-light';
 import { toast } from '@/components/toaster';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ParentCall, type CallState } from '@/lib/call';
 import { clock, dateTime, digits, Rich, t as msg, timeOfDay, useT } from '@/i18n';
-import { useNow } from '@/lib/hooks';
+import { useKeepPlaying, useNow } from '@/lib/hooks';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -130,6 +131,9 @@ export function Watch({ session: s, babyId, approvals, guest }: {
     setNeedsTap(false);
     if (v) { v.muted = false; v.play().catch(() => {}); }
   };
+
+  // Leaving full screen on an iPhone pauses the video: start it again straight away.
+  useKeepPlaying([feed, screenView, selfView], () => { setMuted(true); setNeedsTap(true); });
 
   // ---------- the call ----------
   useEffect(() => {
@@ -400,14 +404,9 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               {st && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
                 <Button variant="outline" size="sm" className="-mt-2 justify-self-start" onClick={() => send({ type: 'extend' })}>{t.watch.tenMore}</Button>
               )}
-              {!guest && <div className="grid gap-2">
-                <Label>{t.watch.age} <span className="text-primary">{t.age(months)}</span></Label>
-                <Slider
-                  min={0} max={36} step={1} value={[months]} disabled={!st} aria-label={t.babySetup.ageAria}
-                  onValueChange={(v) => setAge(v[0]!)} onValueCommit={(v) => { send({ type: 'age', months: v[0]! }); setTimeout(() => setAge(null), 1500); }}
-                />
-                <p className="text-muted-foreground text-sm">{t.stages[stageFor(months).id]!.note}</p>
-              </div>}
+              {!guest && (
+                <AgeSetting months={months} disabled={!st} onSave={(m) => { setAge(m); send({ type: 'age', months: m }); setTimeout(() => setAge(null), 1500); }} />
+              )}
               <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold">{t.watch.scenes} <span className="text-muted-foreground text-sm font-medium">{t.watch.scenesFor(sceneList.length, (stageId && t.stages[stageId]?.label) || t.watch.thisAge)}</span></h3>

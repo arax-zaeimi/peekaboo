@@ -26,6 +26,8 @@ import { b64u } from '../../shared/crypto';
 import { toast } from '@/components/toaster';
 import { prefs } from '@/lib/prefs';
 import { cn } from '@/lib/utils';
+import { useKeepPlaying } from '@/lib/hooks';
+import { openWithSpeaker } from '@/lib/speaker';
 import { FamilyCar, useFamily } from './car-family';
 import { NIGHT_VIEW } from './watch';
 
@@ -207,7 +209,7 @@ function CarSeat({ back }: { back: () => void }) {
   const start = async () => {
     setErr('');
     try {
-      mic.current ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+      mic.current ??= await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } }));
       if (!audio.current) {
         const ctx = new AudioContext();
         const analyser = ctx.createAnalyser();
@@ -593,7 +595,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
     if (!sender) return;
     try {
       if (on) {
-        mic.current ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        mic.current ??= await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
         await sender.replaceTrack(mic.current.getAudioTracks()[0] ?? null);
       }
       mic.current?.getAudioTracks().forEach((tr) => { tr.enabled = on; });
@@ -603,6 +605,9 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
       setErr(msg().watch.micError);
     }
   };
+
+  // Leaving full screen on an iPhone pauses the video: start it again straight away.
+  useKeepPlaying([feed], () => setMuted(true));
 
   const fullScreen = () => {
     const el = box.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
