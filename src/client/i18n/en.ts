@@ -415,6 +415,19 @@ export const en = {
     notAnswerCode: 'That’s not the right code. Scan the code on your other phone.',
     battery: (level: number, charging: boolean) => `Battery ${level}%${charging ? ', charging' : ''}`,
     loud: 'Your baby is making noise',
+    family: {
+      looking: 'Looking for your family’s phones…',
+      watchTitle: 'Watch over the internet',
+      watchText: 'Your phone has internet, so it can reach your baby screens directly. Nothing to scan.',
+      online: 'On', offline: 'Off',
+      watch: 'Watch',
+      offlineHint: 'Is a baby screen off? Open Peekaboo on it, tap Car mode, then Car seat standby.',
+      standbyTitle: 'Car seat standby',
+      standbyText: 'The screen stays dark. When someone in your family watches from their phone, the camera starts by itself. Nothing to scan. Needs internet on this phone (a hotspot from a phone with mobile data works).',
+      standbyStart: 'Start car seat standby',
+      standbyOn: 'Car seat standby: your family can watch any time',
+      direct: 'No internet? Connect the phones directly',
+    },
   },
 
   scenes: {} as Record<string, string>, // English names come from the scenes themselves
