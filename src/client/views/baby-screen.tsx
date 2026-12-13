@@ -44,7 +44,7 @@ export function BabyScreen({ session }: { session: Session }) {
   return (
     <Running
       s={s}
-      onStop={(err) => { prefs.set('running', false); setStartError(err ?? ''); setRunning(false); }}
+      onStop={(err) => { prefs.set('running', false); prefs.set('carStandby', undefined); setStartError(err ?? ''); setRunning(false); }}
     />
   );
 }
@@ -154,6 +154,7 @@ function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }
   const parents = s.devices.filter((d) => d.role === 'parent' && d.trusted);
   // With no parents yet, show the code straight away: that's how the first parent connects.
   const [panel, setPanel] = useState(() => parents.length === 0);
+  const standby = prefs.get('carStandby', false);
 
   useEffect(() => {
     const e = new BabyEngine(s, { canvas: canvas.current!, selfVideo: selfVideo.current!, parentVideo: parentVideo.current!, voices: voices.current! }, {
@@ -187,6 +188,11 @@ function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }
       <video ref={parentVideo} playsInline autoPlay hidden className="absolute inset-0 size-full bg-black object-cover" />
       <video ref={selfVideo} playsInline autoPlay muted className="pointer-events-none absolute -left-[9999px] size-px opacity-0" />
       <div ref={voices} className="hidden" />
+      {standby && !panel && (
+        <p className="pointer-events-none absolute inset-x-0 bottom-6 px-6 text-center text-sm font-bold text-white/25">
+          <CarIcon className="me-1.5 inline size-4" />{t.car.family.standbyOn}
+        </p>
+      )}
       {watching.length > 0 && <span title={t.baby.watchingDot} className="bg-success absolute start-4 top-4 size-3 rounded-full shadow-[0_0_0_3px_rgba(0,0,0,0.35)]" />}
       {needsTap && !panel && (
         <button

@@ -40,12 +40,16 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 **Car mode.** For the car, or anywhere without internet. No account is needed.
 
+*With internet, nothing to scan.* If the car seat phone is one of your family's baby screens and a phone in the car has internet (a hotspot from a phone with mobile data is enough), use the family way. On the baby screen, open **Car mode** and tap **Start car seat standby**: its screen stays dark, and its camera starts by itself when someone in the family watches. On your phone, **Car mode** lists your baby screens; tap **Watch**. It is the same end-to-end encrypted call as the Monitor. A web page can't turn a phone's camera on while Peekaboo is closed or the phone is locked, so leave Peekaboo open on the car seat phone (plugged in, if you can).
+
+*Without internet, phone to phone:*
+
 1. Turn on the hotspot on one phone and join it from the other (mobile data can stay off). The car's own Wi-Fi works too.
 2. On both phones open Peekaboo and tap **Car mode** (on the first screen, in **Monitor**, on the offline screen, or by long-pressing the home screen icon).
 3. On the phone for the car seat, tap **This phone goes on the car seat**, then **Start**. It shows a code.
 4. On your phone, tap **This phone is with me** and scan that code. Your phone shows a code back; tap **Next** on the car seat phone and scan it.
 
-The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera, and turn on Night view and the Night light. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
+The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera, and turn on Night view and the Night light. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. The phones remember each other: next time, the car seat phone's code is the only one to scan, and the phones connect by themselves (if they don't, tap **Use two codes instead** on the car seat phone). **Forget remembered phones** on car mode's first screen clears this. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 

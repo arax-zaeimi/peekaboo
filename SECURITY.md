@@ -110,6 +110,10 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 - The codes set up only an encrypted data channel. Camera and microphone are then added with a new setup sent inside that channel.
 - Codes are checked strictly before use (only ICE characters, a known hash algorithm, address formats), so a crafted QR code can't add anything else to the session description.
 - Someone who photographs the car seat phone's code could try to answer it, but the car seat phone accepts only the code it scans itself, and the parent's phone accepts only the car seat phone it scanned. Each code works for one connection.
+- **Remembered phones (one scan).** Each phone keeps one lasting WebRTC certificate in IndexedDB; its private key can't be read out, even by Peekaboo. After the phones connect, the parent's phone sends, inside the encrypted channel, the ICE username and password it will use next time; the car seat phone keeps those and the parent's certificate fingerprint, and the parent's phone keeps the car seat phone's fingerprint. They are replaced after every connection.
+  - Next time, the car seat phone's code says which phone it expects (a short tag of that phone's fingerprint), and the car seat phone takes the parent's answer from memory, with no addresses. The parent's phone scans the code and answers with the agreed credentials; the car seat phone learns its address from the parent's connectivity checks.
+  - What keeps others out is the pinned fingerprint, not the ICE password: the DTLS handshake succeeds only with the remembered parent phone's private key. Someone who scans the car seat phone's code with another phone can't connect, and the parent's phone still only accepts the car seat phone whose code it scanned.
+  - Nothing leaves the phones; **Forget remembered phones** in car mode wipes the memory and the certificate. **Use two codes instead** on the car seat phone pairs from the start.
 
 ## Server hardening
 

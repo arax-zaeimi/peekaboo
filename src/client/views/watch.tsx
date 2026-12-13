@@ -326,7 +326,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 </Badge>
               )}
             </div>
-            <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-2 pt-10 sm:gap-2 sm:p-3">
+            <div className="absolute inset-x-0 bottom-0 flex justify-center-safe gap-1.5 overflow-x-auto bg-gradient-to-t from-black/70 to-transparent p-2 pt-10 [scrollbar-width:none] sm:gap-2 sm:p-3">
               <Tool on={!muted} onClick={() => { if (muted) unmute(); else setMuted(true); }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
               {may('talk') && (
               <Tool
@@ -569,7 +569,7 @@ function Tool({ on, icon, label, className, ...props }: { on?: boolean; icon: Re
   return (
     <button
       type="button" aria-pressed={on}
-      className={cn('flex min-w-14 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
+      className={cn('flex min-w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
         on ? 'bg-primary' : 'bg-white/15 hover:bg-white/25', className)}
       {...props}
     >

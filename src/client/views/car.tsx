@@ -17,12 +17,27 @@ import { Button } from '@/components/ui/button';
 import { Rich, digits, t as msg, useT } from '@/i18n';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '@/lib/camera';
 import { clampLight, lightColor } from '@/lib/light';
-import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, type LinkState } from '@/lib/direct';
+import {
+  carCertificate, forgetPhones, fpTag, newCredentials, ownFp, rememberedParent, rememberedSeat, rememberParent, rememberSeat, remembersAny,
+} from '@/lib/car-memory';
+import { deviceKind } from '@/lib/device';
+import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, QuickRefusedError, remoteFingerprint, unpack, type LinkState } from '@/lib/direct';
+import { b64u } from '../../shared/crypto';
+import { toast } from '@/components/toaster';
 import { prefs } from '@/lib/prefs';
 import { cn } from '@/lib/utils';
+import { FamilyCar, useFamily } from './car-family';
 import { NIGHT_VIEW } from './watch';
 
 const HOLD_MS = 1500;
+/** How long the parent's phone tries the quick way before it suggests two codes. */
+const QUICK_MS = 15_000;
+
+/** The other phone's kind (iPhone, Android phone…) in this phone's language. */
+function phoneName(kind: unknown): string {
+  const kinds = msg().device.kinds as Record<string, string>;
+  return (typeof kind === 'string' && Object.hasOwn(kinds, kind) ? kinds[kind] : undefined) ?? kinds.other!;
+}
 
 /** What the car seat phone reports every second. */
 interface SeatStatus { sound: number; battery: { level: number; charging: boolean } | null; facing: Facing; cameras: number; night: boolean; light: number }
@@ -37,6 +52,9 @@ export function CarMode({ code }: { code?: string }) {
 
 function Choose({ pick }: { pick: (r: 'seat' | 'parent') => void }) {
   const t = useT();
+  const family = useFamily();
+  const [remembers, setRemembers] = useState(false);
+  useEffect(() => { void remembersAny().then(setRemembers); }, []);
   return (
     <Centered>
       <Button variant="ghost" size="sm" className="self-start" asChild><a href="/"><ArrowLeftIcon className="flip-rtl" /> {t.common.back}</a></Button>
@@ -45,6 +63,8 @@ function Choose({ pick }: { pick: (r: 'seat' | 'parent') => void }) {
         <h1 className="text-3xl font-extrabold tracking-tight">{t.car.title}</h1>
         <p className="text-muted-foreground">{t.car.intro}</p>
       </div>
+      <FamilyCar s={family} />
+      {family && <h2 className="-mb-2 text-lg font-bold">{t.car.family.direct}</h2>}
       <Alert variant="info">
         <WifiIcon />
         <AlertDescription>
@@ -56,6 +76,12 @@ function Choose({ pick }: { pick: (r: 'seat' | 'parent') => void }) {
         <Choice icon={<CameraIcon />} title={t.car.seat} text={t.car.seatHint} onClick={() => pick('seat')} />
         <Choice icon={<EyeIcon />} title={t.car.parent} text={t.car.parentHint} onClick={() => pick('parent')} />
       </div>
+      {remembers && (
+        <Button
+          variant="ghost" className="text-muted-foreground"
+          onClick={() => void forgetPhones().then(() => { setRemembers(false); toast.success(msg().car.remember.forgotten); })}
+        ><XIcon /> {t.car.remember.forget}</Button>
+      )}
     </Centered>
   );
 }
@@ -107,6 +133,8 @@ function CarSeat({ back }: { back: () => void }) {
   const t = useT();
   const [step, setStep] = useState<SeatStep>('intro');
   const [code, setCode] = useState('');
+  /** The remembered parent's phone this code is for (no code back), if any. */
+  const [quickFor, setQuickFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [options, setOptions] = useState(false);
@@ -142,24 +170,32 @@ function CarSeat({ back }: { back: () => void }) {
     stopCamera();
   }, []);
 
-  // A fresh connection and its code. Called on Start and on "Connect again".
-  const newCode = useCallback(async () => {
+  // A fresh connection and its code. Called on Start and on "Connect again". `twoCodes`: don't
+  // connect to the remembered parent's phone; pair from the start, with a code back.
+  const newCode = useCallback(async (twoCodes = false) => {
     end();
     setErr('');
     setBusy(true);
+    const cert = await carCertificate();
+    const parent = twoCodes ? null : await rememberedParent();
     const l = new DirectLink('seat', {
       state: (s: LinkState) => {
         if (link.current !== l) return;
         if (s === 'live') void goLive(l);
         else if (s === 'lost') { stopCamera(); setOptions(false); setStep('lost'); }
       },
-      message: (m) => { if (link.current === l) onCommand(m); },
+      message: (m) => {
+        if (link.current !== l) return;
+        if (m.type === 'remember') void remember(l, m);
+        else onCommand(m);
+      },
       stream: (rs) => { voiceStream.current = rs; attach(voice.current, rs); },
-    });
+    }, cert);
     link.current = l;
     try {
-      const c = await l.offer();
+      const c = await l.offer(parent ? { ...parent, tag: fpTag(parent.fp) } : undefined);
       if (link.current !== l) return;
+      setQuickFor(parent ? phoneName(parent.kind) : null);
       setCode(c);
       setStep('code');
     } catch (e) {
@@ -235,6 +271,15 @@ function CarSeat({ back }: { back: () => void }) {
     if (st.current.night) await setLowLight(next, true);
     bump((n) => n + 1);
   };
+
+  /** The parent's phone asks to be remembered, with the ICE username and password it will use next time. */
+  async function remember(l: DirectLink, m: Record<string, unknown>) {
+    const fp = remoteFingerprint(l.pc);
+    const ok = (x: unknown) => typeof x === 'string' && /^[A-Za-z0-9]{16,64}$/.test(x);
+    if (!fp || !ok(m.ufrag) || !ok(m.pwd)) return;
+    await rememberParent({ kind: String(m.kind ?? 'other'), ...fp, ufrag: m.ufrag as string, pwd: m.pwd as string, at: Date.now() });
+    l.send({ type: 'remembered', kind: deviceKind() });
+  }
 
   function onCommand(m: Record<string, unknown>) {
     if (m.type === 'camera' && (m.facing === 'user' || m.facing === 'environment')) void setCamera(m.facing);
@@ -341,12 +386,20 @@ function CarSeat({ back }: { back: () => void }) {
 
       {step === 'code' && (
         <>
-          <Step n={1} of={2} />
-          <p className="text-lg"><Rich text={t.car.showCode} /></p>
+          {quickFor ? <p className="text-lg"><Rich text={t.car.remember.seatShow(quickFor)} /></p> : <><Step n={1} of={2} /><p className="text-lg"><Rich text={t.car.showCode} /></p></>}
           <QrCode text={offerLink(code)} size={320} className="mx-auto w-full max-w-[320px]" />
           {err && <Alert variant="destructive"><AlertDescription>{err}</AlertDescription></Alert>}
-          <Button size="xl" onClick={() => { setErr(''); setStep('scan'); }}><ScanLineIcon /> {t.car.scanNext}</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => void newCode()}><RefreshCwIcon /> {t.car.newCode}</Button>
+          {quickFor ? (
+            <>
+              <p className="text-muted-foreground flex items-center justify-center gap-2 text-sm"><Loader2Icon className="size-4 animate-spin" /> {t.car.remember.seatWaiting}</p>
+              <Button variant="outline" disabled={busy} onClick={() => void newCode(true)}><QrCodeIcon /> {t.car.remember.twoCodes}</Button>
+            </>
+          ) : (
+            <>
+              <Button size="xl" onClick={() => { setErr(''); setStep('scan'); }}><ScanLineIcon /> {t.car.scanNext}</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => void newCode()}><RefreshCwIcon /> {t.car.newCode}</Button>
+            </>
+          )}
         </>
       )}
 
@@ -407,12 +460,14 @@ function HoldButton({ onOpen }: { onOpen: () => void }) {
 }
 
 // ======================= the parent's phone =======================
-type ParentStep = 'scan' | 'answering' | 'show' | 'live' | 'lost';
+type ParentStep = 'scan' | 'answering' | 'show' | 'quick' | 'quick-failed' | 'live' | 'lost';
 
 function CarParent({ initial, back }: { initial?: string; back: () => void }) {
   const t = useT();
   const [step, setStep] = useState<ParentStep>(initial ? 'answering' : 'scan');
   const [answer, setAnswer] = useState('');
+  const [seatName, setSeatName] = useState('');
+  const [otherPhone, setOtherPhone] = useState(false);
   const [err, setErr] = useState('');
   const [st, setSt] = useState<SeatStatus | null>(null);
   const [muted, setMuted] = useState(false);
@@ -473,16 +528,49 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
     end();
     setErr('');
     setStep('answering');
+    // A car seat phone that remembers this one says so in its code; then there's no code back.
+    const cert = await carCertificate();
+    const me = ownFp(cert);
+    const offer = unpack(code);
+    const seatFp = offer ? b64u(offer.fp) : '';
+    const seat = offer?.expect && me && fpTag(me.fp) === offer.expect ? await rememberedSeat(seatFp) : null;
+    // Once connected, both phones remember each other for next time (only with a lasting certificate).
+    const next = newCredentials();
     const l = new DirectLink('parent', {
       state: (s) => {
         if (link.current !== l) return;
-        if (s === 'live') setStep('live');
+        if (s === 'live') {
+          setStep('live');
+          if (me && offer) l.send({ type: 'remember', kind: deviceKind(), ...next });
+        }
         else if (s === 'lost') { mic.current?.getTracks().forEach((tr) => tr.stop()); mic.current = null; setTalking(false); setStep('lost'); }
       },
-      message: (m) => { if (link.current === l && m.type === 'status') onStatus(m as unknown as SeatStatus); },
+      message: (m) => {
+        if (link.current !== l) return;
+        if (m.type === 'status') onStatus(m as unknown as SeatStatus);
+        else if (m.type === 'remembered' && offer) void rememberSeat({ kind: String(m.kind ?? 'other'), alg: offer.alg, fp: seatFp, ...next, at: Date.now() });
+      },
       stream: (rs) => { remote.current = rs; play(); },
-    });
+    }, cert);
     link.current = l;
+    // It expects another phone: a code back would go unread, so say what to do on the car seat phone.
+    if (offer?.expect && !seat) { setOtherPhone(true); setStep('quick-failed'); end(); return; }
+    setOtherPhone(false);
+    if (seat) {
+      setSeatName(phoneName(seat.kind));
+      setStep('quick');
+      try {
+        await l.answer(code, seat);
+      } catch (e) {
+        if (link.current !== l) return;
+        if (e instanceof NoNetworkError) { setErr(msg().car.noNetwork); setStep('scan'); } else setStep('quick-failed');
+        if (e instanceof QuickRefusedError) end();
+        return;
+      }
+      // Usually connected within a second or two; if not, the car seat phone most likely forgot this one.
+      setTimeout(() => { if (link.current === l && l.state !== 'live') { end(); setStep('quick-failed'); } }, QUICK_MS);
+      return;
+    }
     try {
       const a = await l.answer(code);
       if (link.current !== l) return;
@@ -545,7 +633,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
           <div className="absolute inset-x-0 bottom-0 grid gap-2 bg-gradient-to-t from-black/80 to-transparent p-3 pt-10 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {light > 0 && <LightControl onDark level={light} send={(level) => link.current?.send({ type: 'light', level })} className="mx-auto w-full max-w-md rounded-xl bg-black/60 p-3" />}
             <SoundBar value={st?.sound ?? 0} label={t.watch.sound} />
-            <div className="flex justify-center gap-1.5 sm:gap-2">
+            <div className="flex justify-center-safe gap-1.5 overflow-x-auto [scrollbar-width:none] sm:gap-2">
               <Tool on={!muted} onClick={() => { const v = feed.current; const m = !muted; setMuted(m); if (v && !m) { v.muted = false; void v.play().catch(() => {}); } }} icon={muted ? <VolumeXIcon /> : <Volume2Icon />} label={muted ? t.watch.tools.muted : t.watch.tools.sound} />
               <Tool on={talking} onClick={() => void talk(!talking)} icon={<MicIcon />} label={talking ? t.watch.tools.stopTalking : t.watch.tools.talk} />
               {(st?.cameras ?? 0) > 1 && (
@@ -577,6 +665,25 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
       )}
 
       {step === 'answering' && <div className="grid justify-items-center py-8"><Loader2Icon className="text-primary size-12 animate-spin" /></div>}
+
+      {step === 'quick' && (
+        <div className="grid justify-items-center gap-3 py-8 text-center">
+          <Loader2Icon className="text-primary size-12 animate-spin" />
+          <p className="text-lg font-bold">{t.car.remember.quick(seatName)}</p>
+        </div>
+      )}
+
+      {step === 'quick-failed' && (
+        <>
+          <Alert variant="warning">
+            <AlertDescription>
+              <p className="font-bold">{otherPhone ? t.car.remember.otherPhoneTitle : t.car.remember.quickFailedTitle}</p>
+              <p><Rich text={t.car.remember.quickFailed} /></p>
+            </AlertDescription>
+          </Alert>
+          <Button size="xl" onClick={() => { setErr(''); setStep('scan'); }}><ScanLineIcon /> {t.car.scanAgain}</Button>
+        </>
+      )}
 
       {step === 'show' && (
         <>
@@ -621,7 +728,7 @@ function Tool({ on, icon, label, ...props }: { on?: boolean; icon: ReactNode; la
   return (
     <button
       type="button" aria-pressed={on}
-      className={cn('flex min-w-14 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
+      className={cn('flex min-w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-white backdrop-blur transition-colors select-none disabled:opacity-40 sm:min-w-16 sm:px-3 sm:text-xs [&_svg]:size-5',
         on ? 'bg-primary' : 'bg-white/15 hover:bg-white/25')}
       {...props}
     >
