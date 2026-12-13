@@ -70,7 +70,7 @@ function writeServiceWorker(scripts) {
   const pub = path.join(root, 'public');
   // Only this build's scripts: older builds leave their chunks in the folder.
   const files = [...scripts, path.join(out, 'app.css'), ...fs.readdirSync(fontsOut).map((f) => path.join(fontsOut, f)),
-    ...['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'].map((f) => path.join(pub, f))]
+    ...['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'].map((f) => path.join(pub, f))]
     .map((f) => '/' + path.relative(pub, f).split(path.sep).join('/'))
     .sort();
   const hash = crypto.createHash('sha256');

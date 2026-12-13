@@ -7,7 +7,7 @@ export interface RosterEntry { id: string; pub: string; role: Role }
 
 /**
  * What a guest may do besides watching, chosen by the parent who shares the link:
- * screen: change the baby screen (play, rest or sleep, pictures, sounds, volume);
+ * screen: change the baby screen (play, rest or sleep, pictures, sounds, volume, night light);
  * talk: talk to the baby (tap on, tap off); photo: take photos;
  * show: Show me, their camera and voice full screen on the baby screen.
  */
@@ -18,7 +18,7 @@ export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 
 export function guestMaySend(allow: readonly GuestPermission[], cmd: { type: string }): boolean {
   if (cmd.type === 'photo') return allow.includes('photo');
   if (cmd.type === 'show-parent') return allow.includes('show');
-  return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume'].includes(cmd.type);
+  return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume', 'light'].includes(cmd.type);
 }
 
 export interface DeviceInfo {
@@ -158,7 +158,9 @@ export type BabyCommand =
   /** Front (user) or back (environment) camera. */
   | { type: 'camera'; facing: 'user' | 'environment' }
   /** Night view: the camera takes in as much light as it can. */
-  | { type: 'night'; on: boolean };
+  | { type: 'night'; on: boolean }
+  /** Night light: the baby screen glows a warm amber, 0 (off) to 100. */
+  | { type: 'light'; level: number };
 
 /** A photo travels from the baby screen in pieces, over the encrypted data channel only. */
 export interface PhotoChunk { type: 'photo'; id: string; i: number; n: number; data: string }
@@ -188,6 +190,8 @@ export interface BabyStatus {
   facing?: 'user' | 'environment';
   cameras?: number;
   night?: boolean;
+  /** Night light level, 0 when off. */
+  light?: number;
 }
 
 // ---------- age stages ----------

@@ -101,7 +101,7 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 - Closing the parent's tab hangs up the call at once, so the baby screen's camera is not left streaming to a closed page.
 - The baby screen shows a small green dot whenever a parent is watching.
 - The parent's camera and microphone are requested only when they tap **Show me** or **Hold to talk**.
-- **Switch camera** and **Night view** are commands in the same encrypted channel, from parents only (a guest's are ignored). Night view on the watching phone is a local filter.
+- **Switch camera** and **Night view** are commands in the same encrypted channel, from parents only (a guest's are ignored). Night view on the watching phone is a local filter. The **Night light** level travels the same way; a guest may set it only if its link allows changing the screen. The baby screen clamps it to 0–100 and only ever draws a warm amber colour; it never turns on the flashlight.
 
 ## Car mode (no internet)
 

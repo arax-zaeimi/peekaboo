@@ -1,10 +1,11 @@
 import {
   BellIcon, CameraIcon, DownloadIcon, ExpandIcon, ImageIcon, Loader2Icon, MicIcon, MoonIcon, MusicIcon, PlayIcon, Share2Icon,
-  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon, SwitchCameraIcon, MoonStarIcon,
+  SunMediumIcon, Volume2Icon, VolumeXIcon, VideoIcon, VideoOffIcon, ArrowLeftIcon, MonitorIcon, XIcon, SwitchCameraIcon, MoonStarIcon, LampIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { stageFor, type Ambient, type BabyStatus, type GuestPermission, type Mode } from '../../shared/protocol';
 import { ALL_SCENES } from '@/baby/scenes';
+import { LightControl, savedLight } from '@/components/night-light';
 import { toast } from '@/components/toaster';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -279,6 +280,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const stageId = st?.stage;
   const sceneList = ALL_SCENES.filter((x) => stageId && (x.stages as string[]).includes(stageId));
   const months = age ?? st?.months ?? 2;
+  const light = live ? st?.light ?? 0 : 0;
 
   return (
     <div className="min-h-dvh">
@@ -340,10 +342,19 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 />
               )}
               <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
+              {may('screen') && (
+                <Tool on={light > 0} disabled={!live} onClick={() => send({ type: 'light', level: light ? 0 : savedLight() })} icon={<LampIcon />} label={t.watch.tools.light} />
+              )}
               {may('photo') && <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
           </div>
+
+          {may('screen') && light > 0 && (
+            <Card className="py-4">
+              <CardContent><LightControl level={light} send={(level) => send({ type: 'light', level })} /></CardContent>
+            </Card>
+          )}
 
           {photos.length > 0 && (
             <Card className="gap-3 py-4">

@@ -298,7 +298,13 @@ export const en = {
     tools: {
       sound: 'Sound', muted: 'Muted', talk: 'Talk', stopTalking: 'Stop talking',
       showMe: 'Show me', stopShowing: 'Stop showing me', photo: 'Photo', fullScreen: 'Full screen',
-      switchCamera: 'Switch camera', night: 'Night view',
+      switchCamera: 'Switch camera', night: 'Night view', light: 'Night light',
+    },
+    light: {
+      title: 'Night light',
+      aria: 'Night light brightness',
+      percent: (n: number) => `${n}%`,
+      hint: 'The baby’s screen glows a soft, warm light so you can see your baby. Its front camera is used while the light is on. The brightest it gets is that phone’s own screen brightness.',
     },
     photos: 'Photos',
     photosNote: 'Photos stay on this device until you close the page. Save the ones you want to keep.',
