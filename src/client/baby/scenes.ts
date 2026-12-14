@@ -6,10 +6,11 @@ import { CLASSIC } from './scenes/classic.js';
 import { COLOUR } from './scenes/colour.js';
 import { CONTRAST } from './scenes/contrast.js';
 import { LEARN } from './scenes/learn.js';
+import { TOYS } from './scenes/toys.js';
 
 export type { Scene, SceneApi } from './draw.js';
 
-const scenes: Scene[] = [...CLASSIC, ...CONTRAST, ...COLOUR, ...LEARN];
+const scenes: Scene[] = [...CLASSIC, ...CONTRAST, ...COLOUR, ...TOYS, ...LEARN];
 
 export function scenesFor(stageId: StageId): Scene[] {
   return scenes.filter((s) => s.stages.includes(stageId));

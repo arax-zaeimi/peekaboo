@@ -93,10 +93,12 @@ jobs:
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
           AI_PER_DAY: ${{ vars.AI_PER_DAY }}
+          # The public host name, and older ones that keep working (comma-separated).
+          EXTRA_DOMAINS: ${{ vars.EXTRA_DOMAINS }}
         run: |
           umask 077
           : > app-settings.env
-          for k in ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_CLIENT_SECRET GOOGLE_CLIENT_ID AI_PROVIDER ANTHROPIC_MODEL OPENAI_MODEL AI_PER_DAY; do
+          for k in DOMAIN EXTRA_DOMAINS ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_CLIENT_SECRET GOOGLE_CLIENT_ID AI_PROVIDER ANTHROPIC_MODEL OPENAI_MODEL AI_PER_DAY; do
             v="${!k}"
             [ -n "$v" ] || continue
             # Plain characters only, so the value can't break the .env file (never printed).
