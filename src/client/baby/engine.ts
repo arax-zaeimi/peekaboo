@@ -3,7 +3,7 @@
 import { stageFor, type BabyCommand, type BabyStatus, type Mode } from '../../shared/protocol.js';
 import { BabyHost } from '../lib/call.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
-import { clampLight, lightColor } from '../lib/light.js';
+import { lightColor, nextLight } from '../lib/light.js';
 import { prefs } from '../lib/prefs.js';
 import { openWithSpeaker, preferSpeaker } from '../lib/speaker.js';
 import type { Session } from '../lib/session.js';
@@ -149,12 +149,13 @@ export class BabyEngine {
   }
 
   /**
-   * The night light: the whole screen glows warm amber instead of the scenes. It lights the baby
-   * only from the front, so turning it on also switches to the front camera.
+   * The night light: the whole screen glows a dim warm white instead of the scenes. It always
+   * turns on very dim (nextLight). It lights the baby only from the front, so turning it on also
+   * switches to the front camera.
    */
   setLight(level: number): void {
     const was = this.st.light;
-    this.st.light = clampLight(level);
+    this.st.light = nextLight(was, level);
     if (!was && this.st.light && this.st.facing !== 'user') void this.setCamera('user');
     this.changed();
   }

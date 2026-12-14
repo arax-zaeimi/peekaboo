@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Slider } from '@/components/ui/slider';
 import { useT } from '@/i18n';
-import { clampLight, DEFAULT_LIGHT } from '@/lib/light';
-import { prefs } from '@/lib/prefs';
+import { clampLight } from '@/lib/light';
 import { cn } from '@/lib/utils';
-
-/** The level a parent turns the light on at: the last one they chose. */
-export function savedLight(): number {
-  return clampLight(prefs.get('lightLevel', DEFAULT_LIGHT)) || DEFAULT_LIGHT;
-}
 
 /**
  * The night light's brightness, set from the watching phone. `level` is what the baby's phone
@@ -31,7 +25,6 @@ export function LightControl({ level, send, className, onDark }: {
       <Slider
         min={1} max={100} step={1} value={[Math.max(1, shown)]} aria-label={t.watch.light.aria}
         onValueChange={(v) => { const x = clampLight(v[0]); setDraft(x); send(x); }}
-        onValueCommit={(v) => { const x = clampLight(v[0]); prefs.set('lightLevel', x); }}
       />
       {/* Over the full-screen car picture the hint would cover the baby: the Monitor page shows it. */}
       {!onDark && <p className="text-muted-foreground text-xs">{t.watch.light.hint}</p>}
