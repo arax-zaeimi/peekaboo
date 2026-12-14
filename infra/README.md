@@ -30,6 +30,8 @@ node scripts/infra.mjs down --state     # ...and the state bucket too
 
 `up` from nothing takes about a minute. The server then needs one or two more minutes to install Docker. After that, `gh workflow run ci-deploy.yml --ref main` (or any merge to main) puts the app on it. The address is `https://<ip-with-dashes>.sslip.io` unless you set `domain`.
 
+To move a running server to a new name: point an A record for the name at the server (DNS only, not proxied, so TURN on port 3478 reaches it), then set the GitHub `production` variables `APP_DOMAIN` to the new name and `EXTRA_DOMAINS` to the old one, and deploy. Each deploy writes both into the server's `.env`; Caddy gets certificates for all of them. Keep the old name in `EXTRA_DOMAINS` while families still use it: devices keep their pairing per address, so dropping it makes them pair again.
+
 **`down` is a reset.** It deletes the server and its data (every family's pairing) and releases the IP. A later `up` gets a new IP and so a new address, and families set their devices up again.
 
 ## Settings

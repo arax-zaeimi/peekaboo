@@ -1,4 +1,6 @@
-{$DOMAIN} {
+# EXTRA_DOMAINS: older addresses that keep working (e.g. "16-55-109-26.sslip.io").
+# Devices store their pairing per address, so dropping one makes those devices pair again.
+{$DOMAIN} {$EXTRA_DOMAINS} {
 	encode zstd gzip
 	reverse_proxy app:8080
 

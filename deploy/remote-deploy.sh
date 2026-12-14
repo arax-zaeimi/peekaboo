@@ -19,6 +19,14 @@ if [[ -s "$SETTINGS" ]]; then
     key="${line%%=*}"
     case "$key" in
       ANTHROPIC_API_KEY|OPENAI_API_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_CLIENT_ID|AI_PROVIDER|ANTHROPIC_MODEL|OPENAI_MODEL|AI_PER_DAY) ;;
+      DOMAIN|EXTRA_DOMAINS)
+        # Host names only (EXTRA_DOMAINS: comma-separated). Caddy wants ", " between site addresses.
+        value="${line#*=}"
+        host='[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+'
+        if [[ "$key" == DOMAIN ]]; then re="^$host\$"; else re="^$host(,$host)*\$"; fi
+        [[ "$value" =~ $re ]] || { echo "bad $key" >&2; exit 1; }
+        line="$key=${value//,/, }"
+        ;;
       *) echo "ignoring unknown setting" >&2; continue ;;
     esac
     ( umask 077; grep -v "^$key=" .env > .env.new || true; printf '%s\n' "$line" >> .env.new; cat .env.new > .env; rm -f .env.new )
