@@ -1,5 +1,5 @@
 // Growth: WHO percentile chart, measurements, milestones, an age guide, and smart insights.
-import { CheckIcon, PlusIcon, RulerIcon } from 'lucide-react';
+import { CheckIcon, PencilIcon, PlusIcon, RulerIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   ageOf, CHART_CURVES, GROWTH_MAX_MONTHS, percentile, valueAtZ, type Baby, type Entry, type GrowthMeasure,
@@ -102,6 +102,7 @@ export function Growth({ s, baby, features, open }: { s: Session; baby: Baby; fe
                   <TypeIcon type="growth" size="sm" />
                   <span className="flex-1 font-semibold">{digits(describe(e, t))}</span>
                   <span className="text-muted-foreground text-sm">{shortDate(new Date(e.at))}</span>
+                  <PencilIcon aria-hidden className="text-muted-foreground/60 size-3.5 shrink-0" />
                 </button>
               </li>
             ))}

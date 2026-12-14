@@ -1,6 +1,6 @@
-// Today: what's happening now, one-tap logging, today's totals, the week, and the timeline.
-import { MoonIcon, PlusIcon, ShieldCheckIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+// Today: what's happening now, one-tap logging, today's totals, the week, and the timeline of any day.
+import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, PencilIcon, PlusIcon, ShieldCheckIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { ageOf, isTimed, sleepNeed, summarize, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
 import type { ServerFeatures } from '../../shared/protocol';
 import { ColumnChart } from '@/components/charts';
@@ -72,12 +72,14 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
       </section>
 
       <section className="grid grid-cols-3 gap-2">
-        <Since label={t.hub.today.lastFeed} at={lastFeed?.at ?? null} now={now} detail={lastFeed ? describe(lastFeed, t) : undefined} tone="feed" />
+        <Since label={t.hub.today.lastFeed} at={lastFeed?.at ?? null} now={now} detail={lastFeed ? describe(lastFeed, t) : undefined} tone="feed"
+          onClick={lastFeed ? () => open({ type: 'feed', entry: lastFeed }) : undefined} />
         <Since
           label={runningSleep ? t.hub.today.asleep : t.hub.today.awake}
           at={runningSleep ? runningSleep.at : awakeSince} now={now} raw tone="sleep"
         />
-        <Since label={t.hub.today.lastDiaper} at={lastDiaper?.at ?? null} now={now} detail={lastDiaper ? describe(lastDiaper, t) : undefined} tone="diaper" />
+        <Since label={t.hub.today.lastDiaper} at={lastDiaper?.at ?? null} now={now} detail={lastDiaper ? describe(lastDiaper, t) : undefined} tone="diaper"
+          onClick={lastDiaper ? () => open({ type: 'diaper', entry: lastDiaper }) : undefined} />
       </section>
 
       {!runningSleep && awakeSince && age.months < 24 && (
@@ -114,14 +116,7 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
 
       <WeekCard week={week} months={age.months} />
 
-      <section className="grid gap-3">
-        <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => open({ type: 'note' })}><PlusIcon /> {t.hub.types.note}</Button>}>{t.hub.today.timeline}</SectionTitle>
-        {entries === null ? <Skeleton /> : todays.length ? (
-          <ol className="bg-card shadow-soft divide-y rounded-2xl border">
-            {todays.map((e) => <TimelineRow key={e.id} e={e} onClick={() => open({ type: e.data.type, entry: e })} />)}
-          </ol>
-        ) : <p className="bg-card text-muted-foreground shadow-soft rounded-2xl border p-5 text-center">{t.hub.today.empty}</p>}
-      </section>
+      <Timeline baby={baby} today={today} todays={entries === null ? null : todays} open={open} />
 
       <p className="text-muted-foreground flex items-center justify-center gap-2 text-xs"><ShieldCheckIcon className="size-4" /> {t.hub.auth.privacy}</p>
     </div>
@@ -149,17 +144,63 @@ function Quick({ type, label, onClick, active }: { type: EntryType; label: strin
   );
 }
 
-function Since({ label, at, now, detail, raw, tone }: { label: string; at: number | null; now: number; detail?: string; raw?: boolean; tone: EntryType }) {
+/** "Last feed" and friends. Tapping one opens that record to change it. */
+function Since({ label, at, now, detail, raw, tone, onClick }: { label: string; at: number | null; now: number; detail?: string; raw?: boolean; tone: EntryType; onClick?: () => void }) {
   const t = useT();
   const mins = at ? Math.max(0, Math.round((now - at) / 60_000)) : 0;
-  return (
-    <div className="bg-card shadow-soft flex min-w-0 flex-col gap-1 rounded-2xl border p-3.5">
+  const body = (
+    <>
       <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold"><span className={cn('size-1.5 rounded-full', TYPE_DOT[tone])} />{label}</span>
       <span className="tnum truncate text-lg font-extrabold tracking-tight">{at ? digits(raw ? t.hub.dur(mins) : t.hub.today.ago(t.hub.dur(mins))) : t.hub.today.noneYet}</span>
       {detail && <span className="text-muted-foreground truncate text-xs">{detail}</span>}
-    </div>
+    </>
+  );
+  const box = 'bg-card shadow-soft flex min-w-0 flex-col gap-1 rounded-2xl border p-3.5 text-start';
+  return onClick
+    ? <button type="button" onClick={onClick} className={cn(box, 'hover:bg-accent/60 focus-visible:ring-ring/50 transition-colors outline-none focus-visible:ring-[3px]')}>{body}</button>
+    : <div className={box}>{body}</div>;
+}
+
+/** Every record of one day, newest first. Arrows step back through earlier days, so any record can be found and changed. */
+function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; todays: Entry[] | null; open: (t: SheetTarget) => void }) {
+  const t = useT();
+  const lang = useLang();
+  const [day, setDay] = useState(today);
+  // Follow midnight when the parent is looking at today.
+  const [seen, setSeen] = useState(today);
+  useEffect(() => { if (seen !== today) { if (day === seen) setDay(today); setSeen(today); } }, [today, seen, day]);
+  const isToday = day >= today;
+  // Today's records come from the page; earlier days are fetched when shown.
+  const past = useEntries(isToday ? undefined : baby.id, { from: day, to: dayAfter(day) });
+  const list = isToday ? todays : past.entries && past.entries.filter((e) => e.at >= day && e.at < dayAfter(day)).sort((a, b) => b.at - a.at);
+  const name = isToday ? t.hub.today.todayLabel
+    : day === dayBefore(today) ? t.hub.today.yesterdayLabel
+      : new Date(day).toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return (
+    <section className="grid gap-3">
+      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => open({ type: 'note' })}><PlusIcon /> {t.hub.types.note}</Button>}>{t.hub.today.timeline}</SectionTitle>
+      <div className="bg-card shadow-soft flex items-center gap-2 rounded-2xl border p-1.5">
+        <Button size="icon" variant="ghost" aria-label={t.hub.today.prevDay} onClick={() => setDay(dayBefore(day))}><ChevronLeftIcon className="flip-rtl" /></Button>
+        <p className="flex-1 text-center font-bold" aria-live="polite">{name}</p>
+        <Button size="icon" variant="ghost" aria-label={t.hub.today.nextDay} disabled={isToday} onClick={() => setDay(Math.min(today, dayAfter(day)))}><ChevronRightIcon className="flip-rtl" /></Button>
+      </div>
+      {list === null ? <Skeleton /> : list.length ? (
+        <>
+          <ol className="bg-card shadow-soft divide-y rounded-2xl border">
+            {list.map((e) => <TimelineRow key={e.id} e={e} onClick={() => open({ type: e.data.type, entry: e })} />)}
+          </ol>
+          <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-xs"><PencilIcon className="size-3" /> {t.hub.today.editHint}</p>
+        </>
+      ) : <p className="bg-card text-muted-foreground shadow-soft rounded-2xl border p-5 text-center">{isToday ? t.hub.today.empty : t.hub.today.emptyDay}</p>}
+      {!isToday && <Button variant="outline" onClick={() => setDay(today)}>{t.hub.today.backToToday}</Button>}
+    </section>
   );
 }
+
+// Local days, so the step is right across daylight-saving changes.
+function dayBefore(ts: number): number { const d = new Date(ts); d.setDate(d.getDate() - 1); return d.getTime(); }
+function dayAfter(ts: number): number { const d = new Date(ts); d.setDate(d.getDate() + 1); return d.getTime(); }
 
 function TimerCard({ e, now, onStop, onEdit }: { e: Entry; now: number; onStop: () => void; onEdit: () => void }) {
   const t = useT();
@@ -231,6 +272,7 @@ function TimelineRow({ e, onClick }: { e: Entry; onClick: () => void }) {
           </span>
         </span>
         <span className="text-muted-foreground tnum text-sm font-semibold">{timeOfDay(new Date(e.at))}</span>
+        <PencilIcon aria-hidden className="text-muted-foreground/60 size-3.5 shrink-0" />
       </button>
     </li>
   );

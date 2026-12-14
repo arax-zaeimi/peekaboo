@@ -1,5 +1,5 @@
 // Health: the province's vaccine schedule (with calendar reminders), medicine and temperature.
-import { CalendarPlusIcon, CheckIcon, ExternalLinkIcon, PillIcon, SyringeIcon, ThermometerIcon } from 'lucide-react';
+import { CalendarPlusIcon, CheckIcon, ExternalLinkIcon, PencilIcon, PillIcon, SyringeIcon, ThermometerIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Baby, Entry } from '../../shared/care';
 import { PROVINCE_NAMES, SCHEDULE_SOURCE, VACCINE_NAMES } from '../../shared/care-content';
@@ -138,6 +138,7 @@ function Row({ e, text, sub, onClick }: { e: Entry; text: string; sub?: string; 
           <span className="block truncate font-semibold">{text}</span>
           {sub && <span className="text-muted-foreground block text-xs">{sub}</span>}
         </span>
+        <PencilIcon aria-hidden className="text-muted-foreground/60 size-3.5 shrink-0" />
       </button>
     </li>
   );
