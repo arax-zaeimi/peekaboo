@@ -205,7 +205,7 @@ function SheetBody({ baby, target, onClose }: { baby: Baby; target: SheetTarget;
         </div>
       </DialogHeader>
 
-      {type === 'feed' && !entry && (
+      {type === 'feed' && (
         <Segmented label={t.hub.types.feed!} value={kind} onChange={setKind} options={[
           { value: 'breast', label: t.hub.log.breast }, { value: 'bottle', label: t.hub.log.bottle }, { value: 'solids', label: t.hub.log.solids },
         ]} />
