@@ -36,7 +36,7 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 **Switch camera and Night view.** While watching, **Switch camera** changes the baby screen between its front and back camera (the back camera is usually sharper in a dark room). **Night view** brightens the picture on your phone and asks the baby screen's camera to take in as much light as it can. It can't see in complete darkness, because phone cameras have no infrared light; a dim light is enough.
 
-**Night light.** Tap **Night light** and the baby screen glows a soft, warm amber, and you set how bright with a slider. It switches the baby screen to its front camera, which faces the same way as the screen. The brightest it gets is that phone's own screen brightness, which a web page can't change. Peekaboo never turns on a phone's flashlight: it can't be dimmed, and it would shine straight into your baby's eyes.
+**Night light.** Tap **Night light** and the baby screen glows a soft, warm white, enough to light the room. It always turns on very dim, so it can't come on bright by accident, and you turn it up with a slider. It switches the baby screen to its front camera, which faces the same way as the screen. The brightest it gets is that phone's own screen brightness, which a web page can't change. Peekaboo never turns on a phone's flashlight: it can't be dimmed, and it would shine straight into your baby's eyes.
 
 **Car mode.** For the car, or anywhere without internet. No account is needed.
 

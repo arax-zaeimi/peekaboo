@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ambient, BabyStatus, GuestPermission, Mode } from '../../shared/protocol';
 import { ALL_SCENES } from '@/baby/scenes';
 import { AgeSetting } from '@/components/age-picker';
-import { LightControl, savedLight } from '@/components/night-light';
+import { LightControl } from '@/components/night-light';
+import { START_LIGHT } from '@/lib/light';
 import { toast } from '@/components/toaster';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -347,7 +348,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
               )}
               <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
               {may('screen') && (
-                <Tool on={light > 0} disabled={!live} onClick={() => send({ type: 'light', level: light ? 0 : savedLight() })} icon={<LampIcon />} label={t.watch.tools.light} />
+                <Tool on={light > 0} disabled={!live} onClick={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} icon={<LampIcon />} label={t.watch.tools.light} />
               )}
               {may('photo') && <Tool onClick={() => void takePhoto()} disabled={!live || snapping} icon={snapping ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} label={t.watch.tools.photo} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />

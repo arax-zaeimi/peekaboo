@@ -11,12 +11,12 @@ import { Centered } from '@/components/page';
 import { QrCode } from '@/components/qr-code';
 import { Scanner } from '@/components/scanner';
 import { Logo } from '@/components/logo';
-import { LightControl, savedLight } from '@/components/night-light';
+import { LightControl } from '@/components/night-light';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Rich, digits, t as msg, useT } from '@/i18n';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '@/lib/camera';
-import { clampLight, lightColor } from '@/lib/light';
+import { lightColor, nextLight, START_LIGHT } from '@/lib/light';
 import {
   carCertificate, forgetPhones, fpTag, newCredentials, ownFp, rememberedParent, rememberedSeat, rememberParent, rememberSeat, remembersAny,
 } from '@/lib/car-memory';
@@ -156,7 +156,7 @@ function CarSeat({ back }: { back: () => void }) {
   const st = useRef<SeatStatus>({ sound: 0, battery: null, facing: prefs.get<Facing>('carFacing', 'user'), cameras: 0, night: false, light: 0 });
   const [, bump] = useState(0);
   useWakeLock(step !== 'intro');
-  // The night light: the screen glows warm amber at the level the parent's phone sets.
+  // The night light: the screen glows a dim warm white at the level the parent's phone sets.
   const glow = useRef<HTMLDivElement>(null);
   const light = st.current.light;
   useEffect(() => { if (glow.current) glow.current.style.backgroundColor = lightColor(light); }, [light, step]);
@@ -290,7 +290,7 @@ function CarSeat({ back }: { back: () => void }) {
       void setLowLight(media.current?.stream.getVideoTracks()[0], st.current.night);
     } else if (m.type === 'light') {
       const was = st.current.light;
-      st.current.light = clampLight(m.level);
+      st.current.light = nextLight(was, m.level);
       // The screen lights the baby only from the front.
       if (!was && st.current.light && st.current.facing !== 'user') void setCamera('user');
       bump((n) => n + 1);
@@ -645,7 +645,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
                 <Tool onClick={() => link.current?.send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera} />
               )}
               <Tool on={night} onClick={() => { const on = !night; setNight(on); link.current?.send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
-              {st && 'light' in st && <Tool on={light > 0} onClick={() => link.current?.send({ type: 'light', level: light ? 0 : savedLight() })} icon={<LampIcon />} label={t.watch.tools.light} />}
+              {st && 'light' in st && <Tool on={light > 0} onClick={() => link.current?.send({ type: 'light', level: light ? 0 : START_LIGHT })} icon={<LampIcon />} label={t.watch.tools.light} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
           </div>

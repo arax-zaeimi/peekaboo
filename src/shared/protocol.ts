@@ -162,7 +162,7 @@ export type BabyCommand =
   | { type: 'camera'; facing: 'user' | 'environment' }
   /** Night view: the camera takes in as much light as it can. */
   | { type: 'night'; on: boolean }
-  /** Night light: the baby screen glows a warm amber, 0 (off) to 100. */
+  /** Night light: the baby screen glows a warm white, 0 (off) to 100; it always turns on very dim. */
   | { type: 'light'; level: number };
 
 /** A photo travels from the baby screen in pieces, over the encrypted data channel only. */
