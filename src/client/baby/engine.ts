@@ -5,7 +5,7 @@ import { BabyHost } from '../lib/call.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
 import { lightColor, nextLight } from '../lib/light.js';
 import { prefs } from '../lib/prefs.js';
-import { openWithSpeaker, preferSpeaker } from '../lib/speaker.js';
+import { micConstraints, openWithSpeaker, preferSpeaker } from '../lib/speaker.js';
 import type { Session } from '../lib/session.js';
 import { sceneById, scenesFor, type Scene } from './scenes.js';
 import { Sounds } from './sounds.js';
@@ -70,8 +70,12 @@ export class BabyEngine {
     /** Night light, 0 to 100. Always starts off. */
     light: 0,
     cameras: 0,
+    /** The grown-ups forced the sound onto the loudspeaker (see setLoudspeaker). */
+    loudspeaker: false,
   };
   private switching = false;
+  private switchingMic = false;
+  private analyser: AnalyserNode | null = null;
 
   constructor(private s: Session, private el: EngineElements, private ev: EngineEvents) {
     this.sounds = warmSounds ?? new Sounds();
@@ -82,6 +86,7 @@ export class BabyEngine {
     // Car seat standby starts dark; parents can still change the screen from their phone.
     this.st.mode = this.st.limitMin === 0 || prefs.get('carStandby', false) ? 'sleep' : 'play';
     this.st.facing = prefs.get<Facing>('facing', 'user');
+    this.st.loudspeaker = prefs.get('loudspeaker', false);
   }
 
   get stage() { return stageFor(this.st.months); }
@@ -91,14 +96,11 @@ export class BabyEngine {
   /** Opens the camera and microphone and starts everything. Throws if the camera is blocked. */
   async start(): Promise<void> {
     this.sounds.unlock();
-    // The parents' voices and the lullabies must come out of the loudspeaker, not the earpiece.
-    const audio = await openWithSpeaker(() => navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-    }));
+    const mic = await this.openMic();
     let video: MediaStreamTrack;
-    try { video = await openCamera(this.st.facing); } catch (e) { audio.getTracks().forEach((t) => t.stop()); throw e; }
+    try { video = await openCamera(this.st.facing); } catch (e) { mic.stop(); throw e; }
     this.st.facing = facingOf(video, this.st.facing);
-    this.stream = new MediaStream([video, ...audio.getAudioTracks()]);
+    this.stream = new MediaStream([video, mic]);
     void countCameras().then((n) => { this.st.cameras = n; });
     this.el.selfVideo.srcObject = this.stream;
     void this.el.selfVideo.play().catch(() => {});
@@ -112,6 +114,70 @@ export class BabyEngine {
     this.watchBattery();
     this.bindTouch();
     requestAnimationFrame(this.loop);
+  }
+
+  // ---------- microphone and speaker ----------
+  /** The parents' voices and the lullabies must come out of the loudspeaker, not the earpiece. */
+  private async openMic(): Promise<MediaStreamTrack> {
+    const loud = this.st.loudspeaker;
+    const devices = loud ? await navigator.mediaDevices.enumerateDevices().catch(() => []) : [];
+    const open = (audio: MediaTrackConstraints) => openWithSpeaker(() => navigator.mediaDevices.getUserMedia({ audio }));
+    const stream = await open(micConstraints(loud, devices)).catch((e) => {
+      if (!loud) throw e;
+      return open(micConstraints(loud)); // the named speaker wouldn't open: any microphone will do
+    });
+    return stream.getAudioTracks()[0]!;
+  }
+
+  /**
+   * The grown-ups' button for a phone that plays through its earpiece: reopens the microphone and
+   * the sound output on the loudspeaker. Calls keep going.
+   */
+  async setLoudspeaker(on: boolean): Promise<void> {
+    const stream = this.stream;
+    if (!stream || this.switchingMic) return;
+    this.switchingMic = true;
+    this.st.loudspeaker = on;
+    const old = stream.getAudioTracks()[0];
+    // A phone leaves call mode only once no microphone is open: close the old one first.
+    old?.stop();
+    let next = await this.openMic().catch(() => null);
+    if (!next) {
+      this.st.loudspeaker = !on; // that didn't open: back to how it was
+      next = await this.openMic().catch(() => null);
+    }
+    if (!this.running || this.stream !== stream) { next?.stop(); this.switchingMic = false; return; }
+    if (next) {
+      if (old) stream.removeTrack(old);
+      stream.addTrack(next);
+      prefs.set('loudspeaker', this.st.loudspeaker);
+      this.applyMic();
+      await this.host?.replaceAudio(next);
+      this.restartSound();
+    }
+    this.switchingMic = false;
+    this.changed();
+  }
+
+  private restartSound(): void {
+    this.sounds.reopen();
+    this.listen();
+    this.el.voices.querySelectorAll('audio').forEach((a) => {
+      const voice = a.srcObject;
+      a.srcObject = null;
+      a.srcObject = voice;
+      void a.play().catch(() => {});
+    });
+    preferSpeaker();
+  }
+
+  /**
+   * On the forced loudspeaker there is no echo cancellation, so a parent who talks would hear their
+   * own voice come back: this screen's microphone pauses meanwhile.
+   */
+  private applyMic(): void {
+    const on = !(this.st.loudspeaker && this.talkers.size);
+    this.stream?.getAudioTracks().forEach((t) => { t.enabled = on; });
   }
 
   // ---------- camera ----------
@@ -250,6 +316,7 @@ export class BabyEngine {
       this.talkers.delete(session);
     }
     this.sounds.hushed = this.talkers.size > 0;
+    this.applyMic();
   }
 
   private showParent(session: string | null): void {
@@ -331,19 +398,23 @@ export class BabyEngine {
   }
 
   // ---------- monitoring (measured here; only levels are sent, over the encrypted channel) ----------
-  private startMonitoring(): void {
+  private listen(): void {
     const actx = this.sounds.ctx!;
-    const analyser = actx.createAnalyser();
-    analyser.fftSize = 1024;
-    actx.createMediaStreamSource(this.stream!).connect(analyser);
-    const buf = new Float32Array(analyser.fftSize);
+    this.analyser = actx.createAnalyser();
+    this.analyser.fftSize = 1024;
+    actx.createMediaStreamSource(this.stream!).connect(this.analyser);
+  }
+
+  private startMonitoring(): void {
+    this.listen();
+    const buf = new Float32Array(1024);
     const small = document.createElement('canvas');
     small.width = 80; small.height = 60;
     const sctx = small.getContext('2d', { willReadFrequently: true })!;
     let prev: Uint8Array | null = null;
     this.timers.push(
       window.setInterval(() => {
-        analyser.getFloatTimeDomainData(buf);
+        this.analyser!.getFloatTimeDomainData(buf);
         let sum = 0;
         for (const v of buf) sum += v * v;
         const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-8);

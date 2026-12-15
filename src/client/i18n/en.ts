@@ -286,6 +286,9 @@ export const en = {
     modeAria: 'Screen mode',
     timeLeft: (t: string) => `${t} of screen time left.`,
     stop: 'Stop the baby screen',
+    loudspeaker: 'Use the loudspeaker',
+    loudspeakerOn: 'Loudspeaker is on',
+    loudspeakerHint: 'Tap this if sound comes from the small earpiece speaker. While it is on, parents can’t hear the room while they talk.',
   },
 
   modes: { play: 'Play', rest: 'Rest', sleep: 'Sleep' },

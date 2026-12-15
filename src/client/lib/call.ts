@@ -303,6 +303,8 @@ interface BabySession {
   remote: MediaStream;
   /** Sends this device's camera; swapped in place when the camera changes. */
   cam: RTCRtpSender | null;
+  /** Sends this device's microphone; swapped in place when the microphone is reopened. */
+  mic: RTCRtpSender | null;
   ready: boolean;
   queue: RTCIceCandidateInit[];
 }
@@ -370,7 +372,7 @@ export class BabyHost {
     const pc = new RTCPeerConnection(await this.ice());
     const guest = parent.role === 'guest';
     const allow = guest ? parent.allow ?? [] : [];
-    const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), cam: null, ready: false, queue: [] };
+    const s: BabySession = { pc, parentId: parent.id, guest, allow, dc: null, remote: new MediaStream(), cam: null, mic: null, ready: false, queue: [] };
     this.sessions.set(d.session, s);
     pc.ontrack = (e) => {
       // A guest's voice plays only if its link allows talking or Show me; its camera only with Show me.
@@ -401,6 +403,7 @@ export class BabyHost {
     for (const t of stream.getTracks()) {
       const sender = pc.addTrack(t, stream); // reuses the offered transceivers
       if (t.kind === 'video') s.cam = sender;
+      else s.mic = sender;
     }
     // A parent that offered a second video line gets the screen picture on it.
     const screen = this.getScreen();
@@ -451,6 +454,11 @@ export class BabyHost {
   /** Puts a new camera track on every call, without reconnecting (front and back camera). */
   async replaceVideo(track: MediaStreamTrack): Promise<void> {
     for (const s of this.sessions.values()) await s.cam?.replaceTrack(track).catch(() => {});
+  }
+
+  /** Puts a new microphone track on every call, without reconnecting. */
+  async replaceAudio(track: MediaStreamTrack): Promise<void> {
+    for (const s of this.sessions.values()) await s.mic?.replaceTrack(track).catch(() => {});
   }
 
   broadcast(status: BabyStatus): void {
