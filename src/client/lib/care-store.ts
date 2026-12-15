@@ -71,7 +71,7 @@ export function useEntries(babyId: string | undefined, q: { from: number; to: nu
     p.then((r) => { if (!dead) { setEntries(r.entries); setError(null); } }).catch((e) => { if (!dead) setError(e); });
     return () => { dead = true; };
   }, [babyId, key, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { entries, error };
+  return { entries: last.current === `${babyId}|${key}` ? entries : null, error };
 }
 
 /** Saves a record and tells every screen to refresh. */

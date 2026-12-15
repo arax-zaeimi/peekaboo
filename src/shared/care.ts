@@ -169,15 +169,66 @@ export function sleepNeed(months: number): { min: number; max: number } {
 }
 
 // ---------- summaries ----------
-export interface DaySummary {
-  day: string;
+/** Everything counted over some records: a day, a week, a month. */
+export interface Totals {
   feeds: number;
-  bottleMl: number;
+  breastFeeds: number;
   breastMin: number;
+  bottleFeeds: number;
+  bottleMl: number;
+  /** The part of `bottleMl` that was formula. */
+  formulaMl: number;
+  solids: number;
+  pumps: number;
+  pumpMl: number;
+  sleeps: number;
   sleepMin: number;
+  longestSleepMin: number;
+  /** Changes: one that was both wet and dirty counts once. */
+  diapers: number;
   wet: number;
   dirty: number;
+  temps: number;
+  maxTemp: number | null;
+  meds: number;
+  growth: number;
+  milestones: number;
+  vaccines: number;
+  notes: number;
 }
+
+/** Adds up records. A running timer counts as a feed or sleep, but adds no time until it is stopped. */
+export function totalsOf(entries: Entry[]): Totals {
+  const s: Totals = {
+    feeds: 0, breastFeeds: 0, breastMin: 0, bottleFeeds: 0, bottleMl: 0, formulaMl: 0, solids: 0, pumps: 0, pumpMl: 0,
+    sleeps: 0, sleepMin: 0, longestSleepMin: 0, diapers: 0, wet: 0, dirty: 0, temps: 0, maxTemp: null, meds: 0,
+    growth: 0, milestones: 0, vaccines: 0, notes: 0,
+  };
+  for (const e of entries) {
+    const d = e.data;
+    const mins = e.end ? Math.max(0, Math.round((e.end - e.at) / 60_000)) : 0;
+    switch (d.type) {
+      case 'feed':
+        s.feeds++;
+        if (d.kind === 'breast') { s.breastFeeds++; s.breastMin += mins; }
+        else if (d.kind === 'bottle') { s.bottleFeeds++; s.bottleMl += d.ml; if (d.milk === 'formula') s.formulaMl += d.ml; }
+        else s.solids++;
+        break;
+      case 'pump': s.pumps++; s.pumpMl += d.ml; break;
+      case 'sleep': s.sleeps++; s.sleepMin += mins; s.longestSleepMin = Math.max(s.longestSleepMin, mins); break;
+      case 'diaper': s.diapers++; if (d.wet) s.wet++; if (d.dirty) s.dirty++; break;
+      case 'temp': s.temps++; s.maxTemp = Math.max(s.maxTemp ?? d.celsius, d.celsius); break;
+      case 'med': s.meds++; break;
+      case 'growth': s.growth++; break;
+      case 'milestone': s.milestones++; break;
+      case 'vaccine': s.vaccines++; break;
+      case 'note': s.notes++; break;
+    }
+  }
+  return s;
+}
+
+export interface DaySummary extends Totals { day: string }
 
 export function dayKey(ts: number): string {
   const d = new Date(ts);
@@ -186,25 +237,12 @@ export function dayKey(ts: number): string {
 
 /** Per-day totals over the last `days` days (local time), oldest first. */
 export function summarize(entries: Entry[], days: number, now = Date.now()): DaySummary[] {
-  const out: DaySummary[] = [];
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(start.getTime() - i * DAY);
-    out.push({ day: dayKey(d.getTime()), feeds: 0, bottleMl: 0, breastMin: 0, sleepMin: 0, wet: 0, dirty: 0 });
-  }
-  const byDay = new Map(out.map((s) => [s.day, s]));
-  for (const e of entries) {
-    const s = byDay.get(dayKey(e.at));
-    if (!s) continue;
-    const d = e.data;
-    const mins = e.end ? Math.max(0, Math.round((e.end - e.at) / 60_000)) : 0;
-    if (d.type === 'feed') {
-      s.feeds++;
-      if (d.kind === 'bottle') s.bottleMl += d.ml;
-      if (d.kind === 'breast') s.breastMin += mins;
-    } else if (d.type === 'sleep') s.sleepMin += mins;
-    else if (d.type === 'diaper') { if (d.wet) s.wet++; if (d.dirty) s.dirty++; }
-  }
-  return out;
+  const byDay = new Map<string, Entry[]>();
+  // Calendar days from noon, not steps of 24 hours, which would skip or repeat a day when the clocks change.
+  const d = new Date(now);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() - (days - 1));
+  for (let i = 0; i < days; i++) { byDay.set(dayKey(d.getTime()), []); d.setDate(d.getDate() + 1); }
+  for (const e of entries) byDay.get(dayKey(e.at))?.push(e);
+  return [...byDay].map(([day, list]) => ({ day, ...totalsOf(list) }));
 }

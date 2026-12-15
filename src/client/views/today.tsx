@@ -1,17 +1,21 @@
 // Today: what's happening now, one-tap logging, today's totals, the week, and the timeline of any day.
-import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, PencilIcon, PlusIcon, ShieldCheckIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { ageOf, isTimed, sleepNeed, summarize, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
+// Each parent picks which of these show on their phone, and in which order.
+import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, MoonIcon, PencilIcon, PlusIcon, ShieldCheckIcon, SlidersHorizontalIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ageOf, isTimed, sleepNeed, summarize, totalsOf, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
 import type { ServerFeatures } from '../../shared/protocol';
 import { ColumnChart } from '@/components/charts';
-import { Segmented, SectionTitle, Stat, TypeIcon, TYPE_DOT } from '@/components/kit';
+import { Segmented, SectionTitle, TypeIcon, TYPE_DOT } from '@/components/kit';
+import { TotalTiles } from '@/components/totals';
 import { Button } from '@/components/ui/button';
 import { clock, digits, Rich, shortDate, timeOfDay, useLang, useT } from '@/i18n';
 import { useEntries, useSaveEntry } from '@/lib/care-store';
+import { useHomeLayout, type Gadget } from '@/lib/home';
 import { useNow } from '@/lib/hooks';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { nextVisit, vaccinePlan } from '@/lib/vaccines';
+import { Customize } from './customize';
 import { InsightCard } from './insights';
 import { describe, sideName, stopTimer, type SheetTarget } from './log';
 
@@ -28,6 +32,8 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
   const { entries: given } = useEntries(baby.id, { all: ['vaccine'] });
   const save = useSaveEntry();
   const age = ageOf(baby.birthDate, now);
+  const [layout, setLayout] = useHomeLayout();
+  const [customizing, setCustomizing] = useState(false);
 
   const list = entries ?? [];
   const running = list.filter((e) => e.end === null && isTimed(e.data));
@@ -40,7 +46,6 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
 
   const todays = list.filter((e) => e.at >= today).sort((a, b) => b.at - a.at);
   const week = summarize(list, 7, now);
-  const sum = week[week.length - 1]!;
   const ww = wakeWindow(age.months);
   const plan = useMemo(() => vaccinePlan(baby, given ?? [], now), [baby, given, now]);
   const visit = nextVisit(plan);
@@ -50,16 +55,8 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
     else open({ type: 'sleep' });
   };
 
-  return (
-    <div className="grid gap-6">
-      <header className="grid gap-1">
-        <p className="text-muted-foreground font-semibold">{t.hub.today.greeting(new Date(now).getHours())}</p>
-        <h1 className="text-[1.9rem] leading-tight font-extrabold tracking-tight">{baby.name}</h1>
-        <p className="text-muted-foreground">{age.days === 0 ? t.hub.today.bornToday : t.hub.today.born(ageText(t, age))}</p>
-      </header>
-
-      {running.map((e) => <TimerCard key={e.id} e={e} now={now} onStop={() => void stopTimer(save, e)} onEdit={() => open({ type: e.data.type, entry: e })} />)}
-
+  const gadgets: Record<Gadget, ReactNode> = {
+    quick: (
       <section aria-label={t.hub.today.quick} className="grid grid-cols-4 gap-2">
         <Quick type="feed" label={t.hub.types.feed!} onClick={() => open({ type: 'feed' })} />
         <Quick type="sleep" label={runningSleep ? t.hub.today.stop : t.hub.types.sleep!} onClick={() => void toggleSleep()} active={!!runningSleep} />
@@ -70,7 +67,8 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
           {t.hub.today.more}
         </button>
       </section>
-
+    ),
+    since: (
       <section className="grid grid-cols-3 gap-2">
         <Since label={t.hub.today.lastFeed} at={lastFeed?.at ?? null} now={now} detail={lastFeed ? describe(lastFeed, t) : undefined} tone="feed"
           onClick={lastFeed ? () => open({ type: 'feed', entry: lastFeed }) : undefined} />
@@ -81,51 +79,56 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
         <Since label={t.hub.today.lastDiaper} at={lastDiaper?.at ?? null} now={now} detail={lastDiaper ? describe(lastDiaper, t) : undefined} tone="diaper"
           onClick={lastDiaper ? () => open({ type: 'diaper', entry: lastDiaper }) : undefined} />
       </section>
-
-      {!runningSleep && awakeSince && age.months < 24 && (
-        <div className="bg-sleep/8 border-sleep/20 flex items-start gap-3 rounded-2xl border p-4">
-          <span className="bg-sleep/15 text-sleep grid size-10 shrink-0 place-items-center rounded-xl"><MoonIcon className="size-5" /></span>
-          <div className="grid gap-0.5">
-            <p><Rich text={t.hub.today.napHint(timeOfDay(new Date(awakeSince + ww.min * 60_000)) + '–' + timeOfDay(new Date(awakeSince + ww.max * 60_000)))} /></p>
-            <p className="text-muted-foreground text-sm">{now > awakeSince + ww.min * 60_000 ? t.hub.today.napDue : t.hub.today.napWhy(ww.min, ww.max)}</p>
-          </div>
-        </div>
-      )}
-
-      {visit && (visit.status === 'due' || visit.status === 'overdue' || visit.date.getTime() - now < 21 * DAY) && (
-        <a href="#health" className={cn('flex items-center gap-3 rounded-2xl border p-4 transition-colors', visit.status === 'overdue' ? 'border-health/40 bg-health/8' : 'bg-card shadow-soft hover:bg-accent')}>
-          <span className="bg-health/12 text-health grid size-10 shrink-0 place-items-center rounded-xl"><SyringeIcon className="size-5" /></span>
-          <span className="flex-1">
-            <span className="block font-bold">{visit.status === 'upcoming' ? t.hub.today.vaccineDue(shortDate(visit.date)) : t.hub.today.vaccineOverdue}</span>
-            <span className="text-muted-foreground text-sm">{t.hub.health.at(visit.months)}</span>
-          </span>
-          <span className="text-primary text-sm font-bold">{t.hub.today.vaccineOpen}</span>
-        </a>
-      )}
-
-      <InsightCard s={s} baby={baby} features={features} compact />
-
+    ),
+    totals: (
       <section className="grid gap-3">
-        <SectionTitle>{t.hub.today.totals}</SectionTitle>
-        <div className="grid grid-cols-3 gap-2">
-          <Stat tone="feed" label={t.hub.today.feeds} value={digits(sum.feeds)} sub={sum.bottleMl ? t.hub.today.bottle(sum.bottleMl) : undefined} />
-          <Stat tone="sleep" label={t.hub.today.sleep} value={digits(t.hub.dur(sum.sleepMin))} />
-          <Stat tone="diaper" label={t.hub.today.diapers} value={digits(sum.wet + sum.dirty - countBoth(todays))} sub={t.hub.today.wetDirty(sum.wet, sum.dirty)} />
-        </div>
+        <SectionTitle action={<Button size="sm" variant="ghost" asChild><a href="#reports"><BarChart3Icon /> {t.hub.today.seeReports}</a></Button>}>{t.hub.today.totals}</SectionTitle>
+        <TotalTiles totals={totalsOf(todays)} hidden={layout.hiddenTiles} />
       </section>
+    ),
+    nap: !runningSleep && awakeSince && age.months < 24 ? (
+      <div className="bg-sleep/8 border-sleep/20 flex items-start gap-3 rounded-2xl border p-4">
+        <span className="bg-sleep/15 text-sleep grid size-10 shrink-0 place-items-center rounded-xl"><MoonIcon className="size-5" /></span>
+        <div className="grid gap-0.5">
+          <p><Rich text={t.hub.today.napHint(timeOfDay(new Date(awakeSince + ww.min * 60_000)) + '–' + timeOfDay(new Date(awakeSince + ww.max * 60_000)))} /></p>
+          <p className="text-muted-foreground text-sm">{now > awakeSince + ww.min * 60_000 ? t.hub.today.napDue : t.hub.today.napWhy(ww.min, ww.max)}</p>
+        </div>
+      </div>
+    ) : null,
+    vaccine: visit && (visit.status === 'due' || visit.status === 'overdue' || visit.date.getTime() - now < 21 * DAY) ? (
+      <a href="#health" className={cn('flex items-center gap-3 rounded-2xl border p-4 transition-colors', visit.status === 'overdue' ? 'border-health/40 bg-health/8' : 'bg-card shadow-soft hover:bg-accent')}>
+        <span className="bg-health/12 text-health grid size-10 shrink-0 place-items-center rounded-xl"><SyringeIcon className="size-5" /></span>
+        <span className="flex-1">
+          <span className="block font-bold">{visit.status === 'upcoming' ? t.hub.today.vaccineDue(shortDate(visit.date)) : t.hub.today.vaccineOverdue}</span>
+          <span className="text-muted-foreground text-sm">{t.hub.health.at(visit.months)}</span>
+        </span>
+        <span className="text-primary text-sm font-bold">{t.hub.today.vaccineOpen}</span>
+      </a>
+    ) : null,
+    insight: <InsightCard s={s} baby={baby} features={features} compact />,
+    week: <WeekCard week={week} months={age.months} />,
+    timeline: <Timeline baby={baby} today={today} todays={entries === null ? null : todays} open={open} />,
+  };
 
-      <WeekCard week={week} months={age.months} />
+  return (
+    <div className="grid gap-6">
+      <header className="flex items-start justify-between gap-3">
+        <div className="grid min-w-0 gap-1">
+          <p className="text-muted-foreground font-semibold">{t.hub.today.greeting(new Date(now).getHours())}</p>
+          <h1 className="text-[1.9rem] leading-tight font-extrabold tracking-tight">{baby.name}</h1>
+          <p className="text-muted-foreground">{age.days === 0 ? t.hub.today.bornToday : t.hub.today.born(ageText(t, age))}</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => setCustomizing(true)}><SlidersHorizontalIcon /> {t.hub.home.button}</Button>
+      </header>
 
-      <Timeline baby={baby} today={today} todays={entries === null ? null : todays} open={open} />
+      {running.map((e) => <TimerCard key={e.id} e={e} now={now} onStop={() => void stopTimer(save, e)} onEdit={() => open({ type: e.data.type, entry: e })} />)}
+
+      {layout.order.filter((g) => !layout.hidden.includes(g)).map((g) => <Fragment key={g}>{gadgets[g]}</Fragment>)}
 
       <p className="text-muted-foreground flex items-center justify-center gap-2 text-xs"><ShieldCheckIcon className="size-4" /> {t.hub.auth.privacy}</p>
+      <Customize open={customizing} onOpenChange={setCustomizing} layout={layout} onChange={setLayout} />
     </div>
   );
-}
-
-/** A diaper that's both wet and dirty counts once. */
-function countBoth(entries: Entry[]): number {
-  return entries.filter((e) => e.data.type === 'diaper' && e.data.wet && e.data.dirty).length;
 }
 
 function ageText(t: ReturnType<typeof useT>, a: ReturnType<typeof ageOf>): string {
@@ -151,7 +154,7 @@ function Since({ label, at, now, detail, raw, tone, onClick }: { label: string; 
   const body = (
     <>
       <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold"><span className={cn('size-1.5 rounded-full', TYPE_DOT[tone])} />{label}</span>
-      <span className="tnum truncate text-lg font-extrabold tracking-tight">{at ? digits(raw ? t.hub.dur(mins) : t.hub.today.ago(t.hub.dur(mins))) : t.hub.today.noneYet}</span>
+      <span className="tnum text-lg leading-tight font-extrabold tracking-tight">{at ? digits(raw ? t.hub.dur(mins) : t.hub.today.ago(t.hub.dur(mins))) : t.hub.today.noneYet}</span>
       {detail && <span className="text-muted-foreground truncate text-xs">{detail}</span>}
     </>
   );
@@ -223,7 +226,7 @@ function TimerCard({ e, now, onStop, onEdit }: { e: Entry; now: number; onStop: 
   );
 }
 
-type Metric = 'sleep' | 'feeds' | 'diapers';
+type Metric = 'sleep' | 'feeds' | 'pump' | 'diapers';
 
 function WeekCard({ week, months }: { week: ReturnType<typeof summarize>; months: number }) {
   const t = useT();
@@ -233,18 +236,18 @@ function WeekCard({ week, months }: { week: ReturnType<typeof summarize>; months
   const label = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'narrow' });
   const full = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'long', day: 'numeric', month: 'short' });
   const data = week.map((d) => {
-    const v = metric === 'sleep' ? Math.round(d.sleepMin / 6) / 10 : metric === 'feeds' ? d.feeds : d.wet + d.dirty;
-    const shown = metric === 'sleep' ? t.hub.dur(d.sleepMin) : digits(v);
+    const v = metric === 'sleep' ? Math.round(d.sleepMin / 6) / 10 : metric === 'feeds' ? d.feeds : metric === 'pump' ? d.pumpMl : d.diapers;
+    const shown = metric === 'sleep' ? t.hub.dur(d.sleepMin) : metric === 'pump' ? t.hub.totals.ml(v) : digits(v);
     return { key: d.day, label: label(d.day), value: v, tip: `${full(d.day)}: ${digits(shown)}` };
   });
-  const color = metric === 'sleep' ? 'fill-sleep' : metric === 'feeds' ? 'fill-feed' : 'fill-diaper';
-  const title = metric === 'sleep' ? t.hub.today.weekSleep : metric === 'feeds' ? t.hub.today.weekFeeds : t.hub.today.weekDiapers;
+  const color = metric === 'sleep' ? 'fill-sleep' : metric === 'feeds' ? 'fill-feed' : metric === 'pump' ? 'fill-pump' : 'fill-diaper';
+  const title = metric === 'sleep' ? t.hub.today.weekSleep : metric === 'feeds' ? t.hub.today.weekFeeds : metric === 'pump' ? t.hub.reports.pumpChart : t.hub.today.weekDiapers;
   return (
     <section className="bg-card shadow-soft grid gap-4 rounded-2xl border p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold tracking-tight">{t.hub.today.week}</h2>
         <Segmented label={t.hub.today.week} value={metric} onChange={setMetric} className="w-full sm:w-auto" options={[
-          { value: 'sleep', label: t.hub.today.sleep }, { value: 'feeds', label: t.hub.today.feeds }, { value: 'diapers', label: t.hub.today.diapers },
+          { value: 'sleep', label: t.hub.today.sleep }, { value: 'feeds', label: t.hub.today.feeds }, { value: 'pump', label: t.hub.reports.pumpShort }, { value: 'diapers', label: t.hub.today.diapers },
         ]} />
       </div>
       <ColumnChart

@@ -63,6 +63,8 @@ export function ColumnChart({ data, color, band, format, title, height = 160 }: 
   const barW = Math.min(24, slot * 0.55);
   const cx = (i: number) => axisW + slot * i + slot / 2;
   const last = data.length - 1;
+  // A month has too many columns to name them all: name every second or third, ending with the last.
+  const every = slot ? Math.max(1, Math.ceil(18 / slot)) : 1;
 
   return (
     <div ref={ref} className="relative w-full" onPointerLeave={() => setHover(null)}>
@@ -91,7 +93,7 @@ export function ColumnChart({ data, color, band, format, title, height = 160 }: 
                   x={axisW + slot * i} y={top} width={slot} height={plotH + bottom} fill="transparent" tabIndex={0} aria-label={d.tip}
                   onPointerEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} className="outline-none"
                 />
-                <text x={cx(i)} y={height - 6} textAnchor="middle" className={cn('text-[11px]', i === last ? 'fill-foreground font-bold' : 'fill-muted-foreground')}>{d.label}</text>
+                {(last - i) % every === 0 && <text x={cx(i)} y={height - 6} textAnchor="middle" className={cn('text-[11px]', i === last ? 'fill-foreground font-bold' : 'fill-muted-foreground')}>{d.label}</text>}
               </g>
             );
           })}
