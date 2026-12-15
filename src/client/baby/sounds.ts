@@ -18,6 +18,17 @@ export class Sounds {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
+  /** Opens a new sound output and restarts what was playing: phones pick the speaker when one opens. */
+  reopen(): void {
+    if (!this.ctx) return;
+    const playing = this.playing();
+    this.stopAll();
+    void this.ctx.close();
+    this.ctx = null;
+    this.unlock();
+    playing.forEach((sound) => this.start(sound));
+  }
+
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);

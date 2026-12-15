@@ -18,6 +18,20 @@ function set(type: AudioSessionType): void {
   try { s.type = type; } catch { /* not allowed right now */ }
 }
 
+/**
+ * The baby screen's microphone. With `loud` (the grown-ups' "Use the loudspeaker" button) echo
+ * cancellation is off, so Android has no reason to treat the page as a phone call, and the
+ * loudspeaker is asked for by name where the browser lists it (Chrome on Android: "Speakerphone").
+ */
+export function micConstraints(loud: boolean, devices: readonly { kind: string; label: string; deviceId: string }[] = []): MediaTrackConstraints {
+  if (!loud) return { echoCancellation: true, noiseSuppression: false, autoGainControl: false };
+  const speaker = devices.find((d) => d.kind === 'audioinput' && /speakerphone/i.test(d.label));
+  return {
+    echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    ...(speaker ? { deviceId: { exact: speaker.deviceId } } : {}),
+  };
+}
+
 /** Opens the microphone (or camera and microphone) so the sound still comes out of the loudspeaker. */
 export async function openWithSpeaker<T>(open: () => Promise<T>): Promise<T> {
   set('auto');

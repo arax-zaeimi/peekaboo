@@ -390,6 +390,12 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
                   </NativeSelect>
                   {left != null && st.mode === 'play' && <p className="text-muted-foreground text-sm">{t.baby.timeLeft(clock(left))}</p>}
                 </div>
+                <div className="grid gap-2">
+                  <Button variant={st.loudspeaker ? 'default' : 'outline'} aria-pressed={st.loudspeaker} onClick={() => void engine.setLoudspeaker(!st.loudspeaker)}>
+                    <Volume2Icon /> {st.loudspeaker ? t.baby.loudspeakerOn : t.baby.loudspeaker}
+                  </Button>
+                  <p className="text-muted-foreground text-sm">{t.baby.loudspeakerHint}</p>
+                </div>
               </CardContent>
             </Card>
 
