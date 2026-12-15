@@ -1,6 +1,6 @@
 // The parent app: navigation, the baby switcher, logging sheets, and the screens.
 import {
-  ActivityIcon, CheckIcon, ChevronDownIcon, HeartPulseIcon, HomeIcon, PlusIcon, SettingsIcon, VideoIcon, WifiOffIcon,
+  ActivityIcon, BarChart3Icon, CheckIcon, ChevronDownIcon, HeartPulseIcon, HomeIcon, PlusIcon, SettingsIcon, VideoIcon, WifiOffIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EntryType } from '../../shared/care';
@@ -20,13 +20,14 @@ import { Growth } from './growth';
 import { Health } from './health';
 import { LogPicker, LogSheet, type SheetTarget } from './log';
 import { AddScreen, Approvals, InviteParent, Monitor, newSignIns, useApprovals } from './monitor';
+import { Reports } from './reports';
 import { BabyAvatar, Settings } from './settings';
 import { Today } from './today';
 import { Watch } from './watch';
 
 const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null };
 
-type Tab = 'today' | 'monitor' | 'growth' | 'health' | 'settings';
+type Tab = 'today' | 'monitor' | 'reports' | 'growth' | 'health' | 'settings';
 
 export function ParentApp({ session }: { session: Session }) {
   const s = useSession(session);
@@ -46,7 +47,7 @@ export function ParentApp({ session }: { session: Session }) {
 
   const tab: Tab = hash.startsWith('settings') || hash === 'invite' ? 'settings'
     : hash === 'monitor' || hash === 'add-screen' ? 'monitor'
-      : hash === 'growth' ? 'growth' : hash === 'health' ? 'health' : 'today';
+      : hash === 'reports' ? 'reports' : hash === 'growth' ? 'growth' : hash === 'health' ? 'health' : 'today';
   const pending = approvals.length + newSignIns(s).length;
 
   const open = (target: SheetTarget) => { setPicking(false); setSheet(target); };
@@ -59,6 +60,7 @@ export function ParentApp({ session }: { session: Session }) {
   else if (tab === 'settings') body = <Settings s={s} page={hash.split('/')[1] ?? ''} features={features} />;
   else if (babies === null) body = <div className="bg-muted h-64 animate-pulse rounded-2xl" />;
   else if (!baby) body = <FirstBaby />;
+  else if (tab === 'reports') body = <Reports key={baby.id} baby={baby} />;
   else if (tab === 'growth') body = <Growth s={s} baby={baby} features={features} open={open} />;
   else if (tab === 'health') body = <Health baby={baby} open={open} />;
   else body = <TodayWithExtras s={s} approvals={approvals}><Today s={s} baby={baby} features={features} open={open} more={() => setPicking(true)} /></TodayWithExtras>;
@@ -114,6 +116,7 @@ function FirstBaby() {
 const TABS: { id: Tab; href: string; icon: typeof HomeIcon }[] = [
   { id: 'today', href: '#today', icon: HomeIcon },
   { id: 'monitor', href: '#monitor', icon: VideoIcon },
+  { id: 'reports', href: '#reports', icon: BarChart3Icon },
   { id: 'growth', href: '#growth', icon: ActivityIcon },
   { id: 'health', href: '#health', icon: HeartPulseIcon },
 ];
@@ -126,7 +129,7 @@ function BottomTabs({ tab, pending, onLog, canLog }: { tab: Tab; pending: number
   const t = useT();
   const item = (x: (typeof TABS)[number]) => (
     <a key={x.id} href={x.href} aria-current={tab === x.id ? 'page' : undefined}
-      className={cn('flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-semibold transition-colors', tab === x.id ? 'text-primary' : 'text-muted-foreground')}>
+      className={cn('flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-semibold transition-colors max-[359px]:text-[10px]', tab === x.id ? 'text-primary' : 'text-muted-foreground')}>
       <span className="relative"><x.icon className="size-6" strokeWidth={tab === x.id ? 2.4 : 2} />{x.id === 'monitor' && <Badge n={pending} />}</span>
       {t.hub.nav[x.id]}
     </a>
@@ -134,14 +137,15 @@ function BottomTabs({ tab, pending, onLog, canLog }: { tab: Tab; pending: number
   return (
     <nav aria-label={t.hub.nav.menu} className="bg-card/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden">
       <div className="mx-auto flex max-w-lg items-end px-2">
-        {TABS.slice(0, 2).map(item)}
-        <div className="flex flex-1 justify-center">
+        {/* Two halves of the same width, so the log button stays in the middle. */}
+        <div className="flex flex-1">{TABS.slice(0, 2).map(item)}</div>
+        <div className="flex w-16 shrink-0 justify-center max-[359px]:w-14">
           <button type="button" onClick={onLog} disabled={!canLog} aria-label={t.hub.nav.log}
             className="bg-primary text-primary-foreground focus-visible:ring-ring/50 -mt-5 grid size-14 place-items-center rounded-2xl shadow-lg shadow-primary/30 transition-transform outline-none focus-visible:ring-[3px] active:scale-95 disabled:opacity-50">
             <PlusIcon className="size-7" strokeWidth={2.5} />
           </button>
         </div>
-        {TABS.slice(2).map(item)}
+        <div className="flex flex-1">{TABS.slice(2).map(item)}</div>
       </div>
     </nav>
   );

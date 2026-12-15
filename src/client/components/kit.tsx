@@ -144,8 +144,8 @@ export function Stat({ label, value, sub, tone, icon }: { label: string; value: 
         {icon}
         <span className="truncate">{label}</span>
       </div>
-      <div className="tnum text-2xl font-extrabold tracking-tight">{value}</div>
-      {sub && <div className="text-muted-foreground truncate text-xs font-medium">{sub}</div>}
+      <div className="tnum text-2xl leading-tight font-extrabold tracking-tight">{value}</div>
+      {sub && <div className="text-muted-foreground text-xs font-medium">{sub}</div>}
     </div>
   );
 }
