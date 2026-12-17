@@ -12,6 +12,7 @@ import { clock, digits, Rich, shortDate, timeOfDay, useLang, useT } from '@/i18n
 import { useEntries, useSaveEntry } from '@/lib/care-store';
 import { useHomeLayout, type Gadget } from '@/lib/home';
 import { useNow } from '@/lib/hooks';
+import { dayAfter, dayBefore, DAY, snapshot, startOfDay } from '@/lib/today';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { nextVisit, vaccinePlan } from '@/lib/vaccines';
@@ -19,8 +20,6 @@ import { Customize } from './customize';
 import { InsightCard } from './insights';
 import { describe, sideName, stopTimer, type SheetTarget } from './log';
 
-const DAY = 86_400_000;
-const startOfDay = (ts: number) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 export function Today({ s, baby, features, open, more }: { s: Session; baby: Baby; features: ServerFeatures; open: (t: SheetTarget) => void; more: () => void }) {
   const t = useT();
@@ -36,15 +35,7 @@ export function Today({ s, baby, features, open, more }: { s: Session; baby: Bab
   const [customizing, setCustomizing] = useState(false);
 
   const list = entries ?? [];
-  const running = list.filter((e) => e.end === null && isTimed(e.data));
-  const runningSleep = running.find((e) => e.data.type === 'sleep');
-  const lastOf = (type: EntryType, pred: (e: Entry) => boolean = () => true) => list.filter((e) => e.data.type === type && pred(e)).sort((a, b) => b.at - a.at)[0];
-  const lastFeed = lastOf('feed');
-  const lastDiaper = lastOf('diaper');
-  const lastSleep = lastOf('sleep', (e) => e.end !== null);
-  const awakeSince = runningSleep ? null : lastSleep?.end ?? null;
-
-  const todays = list.filter((e) => e.at >= today).sort((a, b) => b.at - a.at);
+  const { running, runningSleep, lastFeed, lastDiaper, awakeSince, todays } = snapshot(list, today);
   const week = summarize(list, 7, now);
   const ww = wakeWindow(age.months);
   const plan = useMemo(() => vaccinePlan(baby, given ?? [], now), [baby, given, now]);
@@ -200,10 +191,6 @@ function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; to
     </section>
   );
 }
-
-// Local days, so the step is right across daylight-saving changes.
-function dayBefore(ts: number): number { const d = new Date(ts); d.setDate(d.getDate() - 1); return d.getTime(); }
-function dayAfter(ts: number): number { const d = new Date(ts); d.setDate(d.getDate() + 1); return d.getTime(); }
 
 function TimerCard({ e, now, onStop, onEdit }: { e: Entry; now: number; onStop: () => void; onEdit: () => void }) {
   const t = useT();

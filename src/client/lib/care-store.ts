@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Baby, Entry, EntryData } from '../../shared/care.js';
 import { api } from './api.js';
+import { platform } from './platform.js';
 import { prefs } from './prefs.js';
 import type { Session } from './session.js';
 
@@ -40,9 +41,8 @@ export function useCareSync(s: Session): void {
       bumpCare();
     });
     // Coming back to the app after a while: refresh.
-    const wake = () => { if (document.visibilityState === 'visible') { void loadBabies(); bumpCare(); } };
-    document.addEventListener('visibilitychange', wake);
-    return () => { off(); document.removeEventListener('visibilitychange', wake); };
+    const stopWake = platform().onWake(() => { void loadBabies(); bumpCare(); });
+    return () => { off(); stopWake(); };
   }, [s]);
 }
 
