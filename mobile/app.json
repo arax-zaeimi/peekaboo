@@ -29,6 +29,14 @@
           "microphonePermission": "Peekaboo uses the microphone so you can hear and talk to your baby."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Peekaboo uses the camera so this phone can be a baby screen or scan a pairing code.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-router",
       [
         "expo-localization",

@@ -2,7 +2,8 @@ import { CameraIcon, SwitchCameraIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { t as msg, useT } from '@/i18n';
-import { codeFromQr, startQrScanner, type Facing, type QrScanner } from '@/lib/scan';
+import { codeFromQr } from '@/lib/pair-link';
+import { startQrScanner, type Facing, type QrScanner } from '@/lib/scan';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,7 +34,7 @@ export function Scanner({ onCode, facing = 'environment', ignore, className, rea
     startQrScanner(video.current!, facing, (text) => {
       const own = reader.current.read;
       const mine = own?.(text);
-      const r = !own ? codeFromQr(text) : mine ? { code: mine } : { error: 'wrong' as const };
+      const r = !own ? codeFromQr(text, location.origin) : mine ? { code: mine } : { error: 'wrong' as const };
       if (!('code' in r)) {
         setNote(r.error === 'wrong' ? reader.current.wrong ?? msg().scanner.notOurs : r.error === 'other-site' ? msg().scanner.otherSite : msg().scanner.notOurs);
         return false;

@@ -1,24 +1,5 @@
 // In-app QR scanner for pairing. Frames are decoded on this device only and never leave it.
-import { normalizeCode } from '../../shared/crypto.js';
-
 export type Facing = 'user' | 'environment';
-
-export type QrResult = { code: string } | { error: 'other-site' | 'not-peekaboo' };
-
-/** Reads a pairing code from QR text: a link to /pair#CODE or /join#CODE on this site, or a bare code. */
-export function codeFromQr(text: string): QrResult {
-  const raw = text.trim();
-  if (/^https?:\/\//i.test(raw)) {
-    let u: URL;
-    try { u = new URL(raw); } catch { return { error: 'not-peekaboo' }; }
-    if (u.origin !== location.origin) return { error: 'other-site' };
-    if (u.pathname !== '/pair' && u.pathname !== '/join') return { error: 'not-peekaboo' };
-    const code = normalizeCode(u.hash.slice(1));
-    return code ? { code } : { error: 'not-peekaboo' };
-  }
-  const code = normalizeCode(raw);
-  return code ? { code } : { error: 'not-peekaboo' };
-}
 
 export interface QrScanner {
   stop(): void;

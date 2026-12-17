@@ -164,6 +164,8 @@ export const en = {
     point: 'Point the camera at the code.',
     unavailable: 'The camera isn’t available. Allow it in the browser, or type the code instead.',
     switchCamera: 'Switch camera',
+    cameraOff: 'Peekaboo can’t use the camera. Allow it in this phone’s settings, or type the code instead.',
+    allow: 'Allow the camera',
   },
 
   approvals: {

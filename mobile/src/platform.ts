@@ -1,5 +1,6 @@
 // The phone's platform for the shared client code (see src/client/lib/platform.ts). Import this first.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import { setPlatform, type KV } from '../../src/client/lib/platform';
 import { SERVER_URL } from './config';
 import { loadKey, makeKey, saveKey } from './device-key';
@@ -23,5 +24,17 @@ setPlatform({
   kv,
   keys: { load: loadKey, make: makeKey, save: saveKey },
   clearPrefs: () => {},
-  server: { url: SERVER_URL, headers: authHeaders, granted },
+  server: {
+    url: SERVER_URL,
+    headers: authHeaders,
+    granted,
+    // React Native lets a socket carry headers (a third argument the browser version does not have).
+    socket: () => new (WebSocket as unknown as new (url: string, protocols: undefined, options: { headers: Record<string, string> }) => WebSocket)(
+      `${SERVER_URL.replace(/^http/, 'ws')}/ws`, undefined, { headers: authHeaders() },
+    ),
+  },
+  onWake: (fn) => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') fn(); });
+    return () => sub.remove();
+  },
 });
