@@ -6,19 +6,30 @@ work there and agree with Node and browsers. It is not part of the server build,
 
 It needs a **development build**, not Expo Go, because `react-native-quick-crypto` and `react-native-webrtc` are native.
 
-```bash
+## Run it on Android (Windows, no accounts needed)
+
+One-time setup: JDK 17, and the Android SDK with platform 37, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1,
+platform-tools, the emulator and a `system-images;android-36;google_apis;x86_64` image. Set `JAVA_HOME` and `ANDROID_HOME`.
+Quote package names that contain `;` when you pass them to `sdkmanager` from PowerShell.
+
+```powershell
 cd mobile
 npm install
-npx eas login                                      # once
-npx eas build --profile development --platform android   # cloud build; install the APK on a phone
-npx expo start --dev-client                        # then open the app on the phone
+npx expo prebuild --platform android --no-install        # makes android/ (not committed)
+cd android; .\gradlew.bat assembleDebug -PreactNativeArchitectures=x86_64   # ~8 minutes the first time
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb reverse tcp:8081 tcp:8081
+cd ..; npx expo start --dev-client                        # then open the app
 ```
 
-The screen lists each check with ✓ or ✗. The **device key** check prints a JSON line; to prove Node accepts a
-signature made on the phone:
+Use `-PreactNativeArchitectures=arm64-v8a` for a real phone. iPhone builds need Expo's cloud service (`npx eas login`,
+then `npx eas build --profile development --platform ios`), because Windows cannot build iOS.
+
+The screen lists each check with a tick or a cross. The **device key** check prints a JSON line; to prove Node accepts a
+signature made on the phone, run this from the repo root:
 
 ```bash
-npx tsx mobile/scripts/check-phone-sig.mts '<the JSON line>'    # from the repo root
+npx tsx mobile/scripts/check-phone-sig.mts '<the JSON line>'
 ```
 
 `npx tsx mobile/scripts/make-vectors.mts` regenerates `src/vectors.ts` (values made by Node for the phone to check).
