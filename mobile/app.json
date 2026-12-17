@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Peekaboo",
+    "slug": "peekaboo",
+    "scheme": "peekaboo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "dev.zaeimi.peekaboo",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.zaeimi.peekaboo",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      "react-native-quick-crypto",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Peekaboo uses the camera so this phone can be a baby screen or scan a pairing code.",
+          "microphonePermission": "Peekaboo uses the microphone so you can hear and talk to your baby."
+        }
+      ]
+    ]
+  }
+}
