@@ -12,7 +12,7 @@ import { careRoutes } from './routes-care.js';
 import { shareRoutes } from './routes-share.js';
 import * as S from './schemas.js';
 import {
-  clearDeviceCookie, clientIp, hashToken, isSameOrigin, newToken, readDeviceToken, securityHeaders, setDeviceCookie, turnCredentials,
+  endDeviceToken, clientIp, extendDeviceCookie, grantDeviceToken, grantsOf, hashToken, isApp, isSameOrigin, newToken, readDeviceToken, securityHeaders, turnCredentials,
 } from './security.js';
 
 const TYPES: Record<string, string> = {
@@ -82,7 +82,7 @@ export function createApp(deps: Deps) {
         const token = newToken();
         const familyId = crypto.randomBytes(16).toString('base64url');
         store.createFamily(familyId, { id, name: b.name, pub: b.pub, role: b.role, tokenHash: hashToken(token), agent: agentLabel(ctx.req.headers['user-agent']) });
-        setDeviceCookie(ctx.req, ctx.res, cfg, token);
+        grantDeviceToken(ctx.req, ctx.res, cfg, token);
         return { id, familyId };
       },
     },
@@ -148,7 +148,7 @@ export function createApp(deps: Deps) {
         const expiresAt = inv?.role === 'parent' ? parentExpiry(deps, inv.family_id) : null;
         const r = store.claimInvite(b.lookupId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token), expiresAt, agent: agentLabel(ctx.req.headers['user-agent']) }, b.joinMac);
         if (!r) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
-        setDeviceCookie(ctx.req, ctx.res, cfg, token, r.role === 'parent' ? expiresAt : null);
+        grantDeviceToken(ctx.req, ctx.res, cfg, token, r.role === 'parent' ? expiresAt : null);
         hub.notifyDevice(r.inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
         hub.notifyFamily(r.familyId, { t: 'devices-changed' });
         return { id, familyId: r.familyId, role: r.role };
@@ -178,7 +178,7 @@ export function createApp(deps: Deps) {
         const r = store.claimInvite(b.lookupId, { id, name: b.name, pub: b.pub, tokenHash: hashToken(token), expiresAt, agent: agentLabel(ctx.req.headers['user-agent']) }, b.joinMac,
           { fromDevice: dv.id, fromFamily: dv.family_id, accountId: dv.account_id });
         if (!r) throw new HttpError(404, 'This code has expired or was already used. Ask for a new one.');
-        setDeviceCookie(ctx.req, ctx.res, cfg, token, expiresAt);
+        grantDeviceToken(ctx.req, ctx.res, cfg, token, expiresAt);
         hub.notifyDevice(r.inviterId, { t: 'invite-claimed', lookupId: b.lookupId });
         hub.notifyFamily(r.familyId, { t: 'devices-changed' });
         return { id, familyId: r.familyId, role: r.role };
@@ -278,7 +278,7 @@ export function createApp(deps: Deps) {
         const others = store.familyDevices(dv.family_id).filter((x) => x.approved && x.role !== 'guest' && x.id !== target.id);
         if (target.approved === 1 && target.role !== 'guest' && !others.length) throw new HttpError(409, 'This is the last device in your family. To leave, delete the family instead.');
         store.removeDevice(target.id);
-        if (target.id === dv.id) clearDeviceCookie(ctx.req, ctx.res, cfg);
+        if (target.id === dv.id) endDeviceToken(ctx.req, ctx.res, cfg);
         hub.disconnectDevice(target.id);
         hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
@@ -296,7 +296,7 @@ export function createApp(deps: Deps) {
         }
         hub.disconnectFamily(dv.family_id);
         store.deleteFamily(dv.family_id);
-        clearDeviceCookie(ctx.req, ctx.res, cfg);
+        endDeviceToken(ctx.req, ctx.res, cfg);
         return { ok: true };
       },
     },
@@ -331,7 +331,7 @@ export function createApp(deps: Deps) {
     store.extend(dv.id, next);
     dv.expires_at = next;
     const token = readDeviceToken(ctx.req, cfg);
-    if (token) setDeviceCookie(ctx.req, ctx.res, cfg, token, next);
+    if (token) extendDeviceCookie(ctx.req, ctx.res, cfg, token, next);
   }
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -339,7 +339,7 @@ export function createApp(deps: Deps) {
     if (!route) throw new HttpError(404, 'Not found.');
     const ip = clientIp(req, cfg);
     if (!limits.api.take(ip)) throw new HttpError(429, 'Too many requests. Please slow down.');
-    if (req.method !== 'GET' && !isSameOrigin(req, cfg)) throw new HttpError(403, 'Cross-site request blocked.');
+    if (req.method !== 'GET' && !isApp(req) && !isSameOrigin(req, cfg)) throw new HttpError(403, 'Cross-site request blocked.');
     const body = req.method === 'POST' ? await readJson(req) : undefined;
     let device: DeviceRow | undefined;
     if (route.auth !== 'none') {
@@ -354,7 +354,9 @@ export function createApp(deps: Deps) {
     const ctx: Ctx = { req, res, ip, body, query: url.searchParams, device };
     if (device) slide(ctx, device);
     const result = await route.handler(ctx);
-    json(res, 200, result);
+    // An app client gets the tokens this call granted in the body (a browser got cookies instead).
+    const granted = grantsOf(res);
+    json(res, 200, granted && result && typeof result === 'object' ? { ...result, ...granted } : result);
   }
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string, method: string): Promise<void> {
