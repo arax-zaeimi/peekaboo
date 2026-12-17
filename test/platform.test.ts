@@ -1,43 +1,14 @@
 // The shared client code (api, identity, sign-in) running through a platform the way the phone app does:
 // tokens kept by the platform, a saved key, the app header, and no cookies.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { generateDeviceKey, randomId, type DeviceKey } from '../src/shared/crypto.js';
+import { randomId } from '../src/shared/crypto.js';
 import { api } from '../src/client/lib/api.js';
 import { loadIdentity, resolveTrust } from '../src/client/lib/identity.js';
-import { setPlatform, type Grants } from '../src/client/lib/platform.js';
 import { completeSignIn } from '../src/client/lib/sign-in.js';
-import { BABY, PASSWORD, base, useServer } from './helpers.js';
+import { BABY, PASSWORD, useServer } from './helpers.js';
+import { phone } from './phone.js';
 
 useServer();
-
-/** A phone in memory: the same pieces mobile/src/platform.ts provides. */
-function phone() {
-  const values = new Map<string, unknown>();
-  let key: DeviceKey | null = null;
-  const tokens: { token?: string; ticket?: string } = {};
-  setPlatform({
-    kv: {
-      get: async <T>(k: string) => values.get(k) as T | undefined,
-      set: async (k, v) => { values.set(k, v); },
-      clear: async () => { values.clear(); },
-    },
-    keys: { load: async () => key, make: generateDeviceKey, save: async (k) => { key = k; } },
-    clearPrefs: () => {},
-    server: {
-      url: base,
-      headers: () => ({
-        'x-peekaboo-app': '1',
-        ...(tokens.token ? { authorization: `Bearer ${tokens.token}` } : {}),
-        ...(tokens.ticket ? { 'x-peekaboo-ticket': tokens.ticket } : {}),
-      }),
-      granted: (g: Grants) => {
-        if (g.ticket) tokens.ticket = g.ticket;
-        if (g.token) { tokens.token = g.token; tokens.ticket = undefined; }
-      },
-    },
-  });
-  return { tokens };
-}
 
 describe('the shared client on a phone platform', () => {
   let tokens: ReturnType<typeof phone>['tokens'];

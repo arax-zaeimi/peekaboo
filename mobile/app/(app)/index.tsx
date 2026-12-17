@@ -1,32 +1,54 @@
-import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { api, ApiError } from '../../../src/client/lib/api';
-import type { MeResponse } from '../../../src/shared/protocol';
-import { sessionEnded, signOut } from '../../src/auth';
-import { errorText, useT } from '../../src/i18n';
-import { Button, colors, ErrorText, Heading, Loading, Screen } from '../../src/ui';
+import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import { signOut } from '../../src/auth';
+import { Rich, useT } from '../../src/i18n';
+import { useSession } from '../../src/session';
+import { Button, colors, Heading, Screen } from '../../src/ui';
 
-/** For now: proof that this phone is signed in and known to the family. The real screens come next. */
+/** For now: the family's devices and a way to connect a baby screen. The real screens come next. */
 export default function Home() {
   const t = useT();
-  const [me, setMe] = useState<MeResponse | null>(null);
-  const [error, setError] = useState('');
+  const router = useRouter();
+  const session = useSession();
+  const { account, device } = session.me;
+  const babies = session.devices.filter((d) => d.role === 'baby');
+  const parents = session.devices.filter((d) => d.role === 'parent');
 
-  useEffect(() => {
-    api.me().then(setMe).catch((e) => {
-      if (e instanceof ApiError && e.status === 401) void sessionEnded();
-      else setError(errorText(e, t));
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const row = (d: (typeof babies)[number]) => (
+    <View key={d.id} style={styles.row}>
+      <View style={[styles.dot, session.online.has(d.id) && styles.on]} />
+      <Text style={styles.name}>{d.name}{d.id === device.id ? ` (${t.common.thisDevice})` : ''}</Text>
+      <Text style={styles.meta}>{!d.approved ? t.home.waitingApproval : !d.trusted ? t.settings.notVerified : session.online.has(d.id) ? t.settings.online : ''}</Text>
+    </View>
+  );
 
-  if (!me && !error) return <Loading />;
   return (
     <Screen>
-      <Heading title={me?.account?.name ?? t.brand} sub={me ? t.notices.thisDeviceIs(me.device.name) : undefined} />
-      <ErrorText text={error} />
-      {me ? <View><Text style={{ color: colors.muted }}>{me.account?.email}</Text></View> : null}
+      <Heading title={account?.name ?? t.brand} sub={account?.email} />
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t.home.babyScreens}</Text>
+        {babies.length ? babies.map(row) : <Rich style={styles.body} text={t.home.connectBody} />}
+        <Button title={t.home.scanIt} variant={babies.length ? 'outline' : 'primary'} onPress={() => router.push('/connect')} />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t.home.family}</Text>
+        {parents.map(row)}
+      </View>
+
       <Button title={t.hub.settings.signOut} variant="outline" onPress={() => void signOut()} />
-      <Text style={{ color: colors.muted, fontSize: 13 }}>{t.hub.settings.signOutBody}</Text>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  section: { gap: 10 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
+  body: { fontSize: 16, lineHeight: 22, color: colors.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 14 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
+  on: { backgroundColor: '#2e9d5b' },
+  name: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
+  meta: { fontSize: 13, color: colors.muted },
+});

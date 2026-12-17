@@ -13,5 +13,22 @@ setPlatform({
   clearPrefs: () => {
     try { Object.keys(localStorage).filter((k) => k.startsWith('pkb.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
   },
-  server: { url: '', headers: () => ({}), granted: () => {} },
+  server: {
+    url: '',
+    headers: () => ({}),
+    granted: () => {},
+    socket: () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`),
+  },
+  // Phones suspend background pages: reconnect at once when the page is back in front.
+  onWake: (fn) => {
+    const visible = () => { if (document.visibilityState === 'visible') fn(); };
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('pageshow', visible);
+    window.addEventListener('online', fn);
+    return () => {
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pageshow', visible);
+      window.removeEventListener('online', fn);
+    };
+  },
 });

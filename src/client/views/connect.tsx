@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CheckCircle2Icon, KeyboardIcon, Loader2Icon, ShieldCheckIcon, TabletIcon, UserPlusIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { formatCode, inviteKeys, normalizeCode } from '../../shared/crypto';
+import { formatCode, normalizeCode } from '../../shared/crypto';
 import type { MeResponse } from '../../shared/protocol';
 import { Centered } from '@/components/page';
 import { Scanner } from '@/components/scanner';
@@ -12,7 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
-import { adoptionCode, approveClaim, canAdopt, createInvite, joinFamily, moveToFamily, openInvite, reviewClaims, vouch, type OpenedInvite } from '@/lib/identity';
+import { joinFamily, moveToFamily, openInvite, type OpenedInvite } from '@/lib/identity';
+import { adoptBabyScreen, routePairing } from '@/lib/pairing';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { Waiting } from './notices';
@@ -47,19 +48,11 @@ export function Connect({ code, me, session, back }: { code?: string; me: MeResp
     setStep({ k: 'checking' });
     try {
       const inv = await openInvite(c);
-      if (!me) setStep({ k: 'join', inv });
-      else if (inv.info.familyId === me.device.familyId) {
-        // A parent phone the baby screen doesn't know yet (signed in with an account): the code
-        // proves it's in the room, and the baby screen vouches for it in turn.
-        if (session && me.device.role === 'parent' && inv.info.inviterRole === 'baby' && inv.info.role === 'parent') {
-          await vouch(inv, session.identity).catch(() => {});
-          void session.refresh();
-        }
-        setStep({ k: 'same' });
-      }
-      else if (me.device.role === 'parent' && session && canAdopt(inv)) setStep({ k: 'adopt', inv });
-      // A parent of another family was invited as a parent: offer to move into that family.
-      else if (me.device.role === 'parent' && me.device.approved && session && inv.info.role === 'parent') setStep({ k: 'move', inv });
+      const what = await routePairing(inv, me, session);
+      if (what === 'join') setStep({ k: 'join', inv });
+      else if (what === 'same') setStep({ k: 'same' });
+      else if (what === 'adopt') setStep({ k: 'adopt', inv });
+      else if (what === 'move') setStep({ k: 'move', inv });
       else setStep({ k: 'other' });
     } catch (e) {
       failed.current.add(c);
@@ -211,21 +204,8 @@ function AdoptForm({ inv, session, onStart, onDone, onError }: {
   const go = async () => {
     onStart();
     try {
-      const before = new Set(session.devices.map((d) => d.id));
-      const mine = await createInvite(session.familyId, session.devices, 'baby', { code: adoptionCode(inv.code), auto: true });
-      await api.adopt((await inviteKeys(inv.code)).lookupId);
-      // Approve the baby screen when it claims the invite (another part of the app may get there
-      // first), and finish once it shows up in the family as a trusted device.
-      for (const until = Date.now() + 60_000; Date.now() < until;) {
-        await new Promise((r) => setTimeout(r, 1500));
-        for (const r of await reviewClaims().catch(() => [])) {
-          if (r.claim.lookupId === mine.lookupId && r.verified) await approveClaim(session.identity, session.familyId, r.claim).catch(() => {});
-        }
-        await session.refresh();
-        const added = session.devices.find((d) => !before.has(d.id) && d.role === 'baby' && d.trusted);
-        if (added) { onDone(added.name); return; }
-      }
-      onError(msg().connect.adoptTimeout);
+      const name = await adoptBabyScreen(inv, session);
+      if (name) onDone(name); else onError(msg().connect.adoptTimeout);
     } catch (e) {
       onError(errorText(e));
     }

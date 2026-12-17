@@ -26,7 +26,11 @@ export interface Platform {
     headers(): Record<string, string>;
     /** Called with the tokens in a successful response, if there are any. */
     granted(g: Grants): void;
+    /** Opens the live connection to the relay (the phone adds its token as a header). */
+    socket(): WebSocket;
   };
+  /** Calls `fn` when the app comes back in front or the network returns. Returns the way to stop listening. */
+  onWake(fn: () => void): () => void;
 }
 
 let current: Platform | null = null;

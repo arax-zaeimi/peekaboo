@@ -1,5 +1,6 @@
 import type { ServerMessage, SignalData } from '../../shared/protocol.js';
 import { api, ApiError } from './api.js';
+import { platform } from './platform.js';
 
 /** removed: this device left the family (keys are wiped). signed-out: the sign-in ended (keys stay, to sign in again). */
 export type LocalMessage = ServerMessage | { t: 'removed' } | { t: 'signed-out' } | { t: 'connection'; up: boolean };
@@ -12,15 +13,12 @@ export class Signaling {
   private stopped = false;
   private backoff = 1000;
   private failures = 0;
-  private retryTimer = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopWaking: () => void;
   up = false;
 
   constructor() {
-    // Phones suspend background pages; reconnect at once when the page is back in front.
-    const wake = () => { if (document.visibilityState === 'visible') this.wake(); };
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('pageshow', wake);
-    window.addEventListener('online', () => this.wake());
+    this.stopWaking = platform().onWake(() => this.wake());
   }
 
   /** Reconnects now instead of waiting for the next retry. */
@@ -33,7 +31,7 @@ export class Signaling {
 
   connect(): void {
     if (this.stopped) return;
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    const ws = platform().server.socket();
     this.ws = ws;
     ws.onopen = () => {
       this.backoff = 1000;
@@ -56,7 +54,7 @@ export class Signaling {
       if (++this.failures === 3) {
         api.me().catch((err) => { if (err instanceof ApiError && err.status === 401) this.end({ t: 'signed-out' }); });
       }
-      this.retryTimer = window.setTimeout(() => this.connect(), this.backoff);
+      this.retryTimer = setTimeout(() => this.connect(), this.backoff);
       this.backoff = Math.min(15_000, this.backoff * 2);
     };
   }
@@ -83,6 +81,7 @@ export class Signaling {
 
   close(): void {
     this.stopped = true;
+    this.stopWaking();
     clearTimeout(this.retryTimer);
     this.ws?.close();
   }
