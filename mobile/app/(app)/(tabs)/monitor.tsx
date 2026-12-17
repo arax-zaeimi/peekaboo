@@ -12,7 +12,7 @@ export default function Monitor() {
   const babies = session.devices.filter((d) => d.role === 'baby');
 
   return (
-    <Screen>
+    <Screen top>
       <Heading title={t.hub.nav.monitor} />
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t.home.babyScreens}</Text>

@@ -19,7 +19,7 @@ export default function Today() {
   useCareSync(session);
   const { babies, baby } = useBabies();
   if (!babies) return <Loading />;
-  if (!baby) return <Screen><Text style={styles.body}>{t.hub.nav.addBaby}</Text></Screen>;
+  if (!baby) return <Screen top><Text style={styles.body}>{t.hub.nav.addBaby}</Text></Screen>;
   return <TodayFor baby={baby} babies={babies} />;
 }
 
@@ -52,7 +52,7 @@ function TodayFor({ baby, babies }: { baby: Baby; babies: Baby[] }) {
   const describe = (e: Entry) => describeEntry(e, t, f.digits);
 
   return (
-    <Screen>
+    <Screen top>
       <View style={styles.header}>
         <Text style={styles.muted}>{t.hub.today.greeting(new Date(now).getHours())}</Text>
         <Text style={styles.title} accessibilityRole="header">{baby.name}</Text>

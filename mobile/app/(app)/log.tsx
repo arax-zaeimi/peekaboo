@@ -26,7 +26,7 @@ function Picker({ onPick }: { onPick: (t: EntryType) => void }) {
   const t = useT();
   const router = useRouter();
   return (
-    <Screen>
+    <Screen top>
       <Heading title={t.hub.nav.log} />
       <View style={styles.chips}>{PICK.map((p) => <Chip key={p} title={t.hub.types[p]!} onPress={() => onPick(p)} />)}</View>
       <Button title={t.common.cancel} variant="outline" onPress={() => router.back()} />
@@ -72,7 +72,7 @@ function Form({ baby, type }: { baby: Baby; type: EntryType }) {
   );
 
   return (
-    <Screen>
+    <Screen top>
       <Heading title={entry ? t.hub.log.editTitle(title) : t.hub.log.title(title)} sub={baby.name} />
 
       {type === 'feed' ? choice(form.kind, [{ value: 'breast', label: t.hub.log.breast }, { value: 'bottle', label: t.hub.log.bottle }, { value: 'solids', label: t.hub.log.solids }], (v) => set('kind', v)) : null}

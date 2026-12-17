@@ -12,7 +12,7 @@ export default function More() {
   const parents = session.devices.filter((d) => d.role === 'parent');
 
   return (
-    <Screen>
+    <Screen top>
       <Heading title={account?.name ?? t.brand} sub={account?.email} />
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t.home.family}</Text>
