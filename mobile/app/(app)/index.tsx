@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { signOut } from '../../src/auth';
 import { Rich, useT } from '../../src/i18n';
 import { useSession } from '../../src/session';
@@ -14,13 +14,19 @@ export default function Home() {
   const babies = session.devices.filter((d) => d.role === 'baby');
   const parents = session.devices.filter((d) => d.role === 'parent');
 
-  const row = (d: (typeof babies)[number]) => (
-    <View key={d.id} style={styles.row}>
-      <View style={[styles.dot, session.online.has(d.id) && styles.on]} />
-      <Text style={styles.name}>{d.name}{d.id === device.id ? ` (${t.common.thisDevice})` : ''}</Text>
-      <Text style={styles.meta}>{!d.approved ? t.home.waitingApproval : !d.trusted ? t.settings.notVerified : session.online.has(d.id) ? t.settings.online : ''}</Text>
-    </View>
-  );
+  const row = (d: (typeof babies)[number]) => {
+    const body = (
+      <>
+        <View style={[styles.dot, session.online.has(d.id) && styles.on]} />
+        <Text style={styles.name}>{d.name}{d.id === device.id ? ` (${t.common.thisDevice})` : ''}</Text>
+        <Text style={styles.meta}>{!d.approved ? t.home.waitingApproval : !d.trusted ? t.settings.notVerified : d.role === 'baby' ? t.home.watch : session.online.has(d.id) ? t.settings.online : ''}</Text>
+      </>
+    );
+    // A baby screen this phone trusts can be watched.
+    return d.role === 'baby' && d.trusted
+      ? <Pressable key={d.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/watch', params: { id: d.id } })} style={styles.row}>{body}</Pressable>
+      : <View key={d.id} style={styles.row}>{body}</View>;
+  };
 
   return (
     <Screen>

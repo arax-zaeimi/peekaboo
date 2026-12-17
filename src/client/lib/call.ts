@@ -7,6 +7,7 @@
 // read, alter or redirect the call.
 import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
 import { guestMaySend, type BabyCommand, type BabyMessage, type BabyStatus, type GuestPermission, type PhotoChunk, type Role, type SignalData } from '../../shared/protocol.js';
+import { platform } from './platform.js';
 import type { Signaling } from './signaling.js';
 import { openWithSpeaker } from './speaker.js';
 
@@ -56,15 +57,15 @@ export class ParentCall {
   private remoteReady = false;
   private iceQueue: RTCIceCandidateInit[] = [];
   private chain: Promise<void> = Promise.resolve();
-  private retryTimer = 0;
-  private answerTimer = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private answerTimer: ReturnType<typeof setTimeout> | undefined;
   private off: () => void;
+  private stopHiding: () => void;
   private mic: MediaStream | null = null;
   private cam: MediaStream | null = null;
   private talking = false;
   private closed = false;
   private photos = new Map<string, { parts: (Uint8Array | undefined)[]; done: (b: Blob) => void }>();
-  private onPageHide = () => this.hangup();
   showing = false;
   state: CallState = 'connecting';
 
@@ -74,8 +75,7 @@ export class ParentCall {
         this.chain = this.chain.then(() => this.onSignal(m.data)).catch((e) => console.warn('signal', e));
       }
     });
-    // Closing the tab hangs up at once, so the baby screen stops showing this parent straight away.
-    window.addEventListener('pagehide', this.onPageHide);
+    this.stopHiding = platform().onHide(() => this.hangup());
   }
 
   private setState(s: CallState): void { this.state = s; this.ev.state(s); }
@@ -135,7 +135,7 @@ export class ParentCall {
       else if (s === 'failed') { this.setState('reconnecting'); this.retry(1000); }
       else if (s === 'disconnected') {
         this.setState('reconnecting');
-        this.retryTimer = window.setTimeout(() => { if (pc.connectionState !== 'connected') void this.start(); }, 5000);
+        this.retryTimer = setTimeout(() => { if (pc.connectionState !== 'connected') void this.start(); }, 5000);
       }
     };
 
@@ -146,7 +146,7 @@ export class ParentCall {
     const signed = await signedSdp(this.me, this.baby.id, session, pc.localDescription!.toJSON());
     if (stale()) return;
     this.sig.send(this.baby.id, signed);
-    this.answerTimer = window.setTimeout(() => {
+    this.answerTimer = setTimeout(() => {
       if (!this.remoteReady && this.session === session) { this.setState('offline'); this.retry(5000); }
     }, 12_000);
   }
@@ -159,7 +159,7 @@ export class ParentCall {
   private retry(ms: number): void {
     if (this.closed) return;
     clearTimeout(this.retryTimer);
-    this.retryTimer = window.setTimeout(() => void this.start(), ms);
+    this.retryTimer = setTimeout(() => void this.start(), ms);
   }
 
   private async onSignal(d: SignalData): Promise<void> {
@@ -203,7 +203,7 @@ export class ParentCall {
   requestPhoto(timeoutMs = 6000): Promise<Blob | null> {
     const id = randomId(9);
     return new Promise((resolve) => {
-      const timer = window.setTimeout(() => { this.photos.delete(id); resolve(null); }, timeoutMs);
+      const timer = setTimeout(() => { this.photos.delete(id); resolve(null); }, timeoutMs);
       this.photos.set(id, { parts: [], done: (b) => { clearTimeout(timer); resolve(b); } });
       if (!this.send({ type: 'photo', id })) { clearTimeout(timer); this.photos.delete(id); resolve(null); }
     });
@@ -276,7 +276,7 @@ export class ParentCall {
     this.teardown();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.cam?.getTracks().forEach((t) => t.stop());
-    window.removeEventListener('pagehide', this.onPageHide);
+    this.stopHiding();
     this.off();
   }
 }
