@@ -123,8 +123,8 @@ export const en = {
     scanNewTitle: 'Scan the new baby screen',
     scanTitle: 'Scan the baby screen',
     step1: (host: string, adding: boolean) => adding
-      ? `On the baby’s tablet, open **${host}**, tap **This is the baby’s screen** and Start.`
-      : `On the baby’s tablet, open **${host}** and start it (tap **This is the baby’s screen**).`,
+      ? `On the baby’s tablet, open **${host}**, tap **Set up a baby screen** and Start.`
+      : `On the baby’s tablet, open **${host}** and start it (tap **Set up a baby screen**).`,
     step2: 'On the baby screen, **press and hold** the round button in the top corner. Its code appears.',
     step3: 'Point this phone at the code.',
     codeLabel: 'Code shown under the picture',
@@ -185,7 +185,7 @@ export const en = {
     reconnecting: 'Reconnecting to Peekaboo…',
     babyScreens: 'Baby screens',
     connectTitle: 'Connect a baby screen',
-    connectBody: 'Open Peekaboo on a spare tablet or phone, choose **This is the baby’s screen**, then scan its code.',
+    connectBody: 'Open Peekaboo on a spare tablet or phone, choose **Set up a baby screen**, then scan its code.',
     scanIt: 'Scan its code',
     family: 'Family',
     addBaby: 'Baby screen',
@@ -220,7 +220,7 @@ export const en = {
     title: 'Add a baby screen',
     steps: (host: string) => [
       `On the tablet or phone, open **${host}**.`,
-      'Tap **This is the baby’s screen**, then **Start**.',
+      'Tap **Set up a baby screen**, then **Start**.',
       'Its code appears on screen. (Later, press and hold the round button in its top corner to see it again.)',
       'Scan that code with this phone.',
     ],
