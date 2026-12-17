@@ -31,6 +31,8 @@ export interface Platform {
   };
   /** Calls `fn` when the app comes back in front or the network returns. Returns the way to stop listening. */
   onWake(fn: () => void): () => void;
+  /** Calls `fn` when the app goes away (the page is closed, the phone app goes to the background). Returns the way to stop listening. */
+  onHide(fn: () => void): () => void;
 }
 
 let current: Platform | null = null;

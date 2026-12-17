@@ -33,6 +33,7 @@ export function phone() {
       socket: () => new WebSocket(base.replace('http', 'ws') + '/ws', { headers: headers() }) as unknown as globalThis.WebSocket,
     },
     onWake: () => () => {},
+    onHide: () => () => {},
   });
   use();
   return { tokens, use };

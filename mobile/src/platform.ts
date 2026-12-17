@@ -37,4 +37,9 @@ setPlatform({
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') fn(); });
     return () => sub.remove();
   },
+  // A call ends when the app leaves the front: the phone cannot keep it going in the background.
+  onHide: (fn) => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'background') fn(); });
+    return () => sub.remove();
+  },
 });

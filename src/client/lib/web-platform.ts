@@ -19,6 +19,11 @@ setPlatform({
     granted: () => {},
     socket: () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`),
   },
+  // Closing the tab hangs up a call at once, so the baby screen stops showing this parent straight away.
+  onHide: (fn) => {
+    window.addEventListener('pagehide', fn);
+    return () => window.removeEventListener('pagehide', fn);
+  },
   // Phones suspend background pages: reconnect at once when the page is back in front.
   onWake: (fn) => {
     const visible = () => { if (document.visibilityState === 'visible') fn(); };
