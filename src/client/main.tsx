@@ -1,3 +1,4 @@
+import './lib/web-platform';
 import { setNonce } from 'get-nonce';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

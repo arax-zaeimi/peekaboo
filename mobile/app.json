@@ -14,10 +14,8 @@
     "android": {
       "package": "dev.zaeimi.peekaboo",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1c1726"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -30,7 +28,21 @@
           "cameraPermission": "Peekaboo uses the camera so this phone can be a baby screen or scan a pairing code.",
           "microphonePermission": "Peekaboo uses the microphone so you can hear and talk to your baby."
         }
-      ]
-    ]
+      ],
+      "expo-router",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "fa"
+          ]
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }
