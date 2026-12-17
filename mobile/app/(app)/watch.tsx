@@ -91,7 +91,7 @@ export default function Watch() {
   const label = t.watch.states[state];
 
   return (
-    <Screen>
+    <Screen top>
       <View style={styles.header}>
         <Text style={styles.name} numberOfLines={1}>{name}</Text>
         <Text style={[styles.badge, live && styles.badgeLive]}>{label}</Text>
