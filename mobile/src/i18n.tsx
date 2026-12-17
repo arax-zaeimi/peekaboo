@@ -6,10 +6,30 @@ import { Fragment } from 'react';
 import { Text, type TextProps } from 'react-native';
 import { en, type Messages } from '../../src/client/i18n/en';
 import { fa } from '../../src/client/i18n/fa';
+import * as fmt from '../../src/client/i18n/format';
+import type { Lang } from '../../src/client/i18n/format';
+
+export function useLang(): Lang {
+  const [locale] = useLocales();
+  return locale?.languageCode === 'fa' ? 'fa' : 'en';
+}
 
 export function useT(): Messages {
-  const [locale] = useLocales();
-  return locale?.languageCode === 'fa' ? fa : en;
+  return useLang() === 'fa' ? fa : en;
+}
+
+/** Numbers, times and dates in the phone's language (Persian digits, for one). */
+export function useFormat() {
+  const lang = useLang();
+  const t = useT();
+  return {
+    digits: (s: string | number) => fmt.digits(s, lang),
+    clock: (sec: number) => fmt.clock(sec, lang),
+    timeOfDay: (d: Date) => fmt.timeOfDay(d, lang),
+    dateTime: (d: Date) => fmt.dateTime(d, lang),
+    shortDate: (d: Date) => fmt.shortDate(d, lang),
+    timeAgo: (ts: number | null) => fmt.timeAgo(ts, lang, t.time),
+  };
 }
 
 /** Shows **this** in bold. */

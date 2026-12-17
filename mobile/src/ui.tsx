@@ -79,6 +79,46 @@ export function LinkButton({ title, onPress }: { title: string; onPress: () => v
   );
 }
 
+/** A small choice button that is either on or off (a mode, a sound...). */
+export function Chip({ title, on, onPress, disabled }: { title: string; on?: boolean; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: !!on, disabled }}
+      style={({ pressed }) => [styles.chip, on && styles.chipOn, (pressed || disabled) && styles.pressed]}
+    >
+      <Text style={[styles.chipText, on && { color: colors.onPrimary }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** A number changed with − and + buttons (phones have no slider built in, and big buttons are easier to hit). */
+export function Stepper({ value, shown, min, max, step, onChange, label, disabled }: {
+  value: number; shown: string; min: number; max: number; step: number; onChange: (v: number) => void; label: string; disabled?: boolean;
+}) {
+  const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) * 100) / 100);
+  return (
+    <View style={styles.stepper} accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value, text: shown }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="−" disabled={disabled || value <= min} onPress={() => set(value - step)} style={({ pressed }) => [styles.stepButton, (pressed || disabled || value <= min) && styles.pressed]}>
+        <Text style={styles.stepText}>−</Text>
+      </Pressable>
+      <Text style={styles.stepValue}>{shown}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="+" disabled={disabled || value >= max} onPress={() => set(value + step)} style={({ pressed }) => [styles.stepButton, (pressed || disabled || value >= max) && styles.pressed]}>
+        <Text style={styles.stepText}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A white box that groups a few related controls. */
+export function Card({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={styles.card}>
+      {title ? <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
 export function ErrorText({ text }: { text: string }) {
   return text ? <Text style={styles.error} accessibilityRole="alert">{text}</Text> : null;
 }
@@ -107,5 +147,14 @@ const styles = StyleSheet.create({
   buttonOutline: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   buttonText: { fontSize: 17, fontWeight: '700', color: colors.onPrimary },
   pressed: { opacity: 0.7 },
+  chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stepButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontSize: 22, fontWeight: '700', color: colors.text },
+  stepValue: { minWidth: 56, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
+  card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 },
+  cardTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
   error: { color: colors.danger, backgroundColor: colors.dangerBg, borderRadius: 10, padding: 12, fontSize: 15 },
 });
