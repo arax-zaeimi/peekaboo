@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # A change that only touches the phone app has nothing to deploy.
+    paths-ignore: ['mobile/**']
   workflow_dispatch:
 
 permissions:
