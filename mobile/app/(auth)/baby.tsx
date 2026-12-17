@@ -2,7 +2,7 @@ import { Picker } from '@react-native-picker/picker';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PROVINCES, type Province, type Sex } from '../../../src/shared/care';
 import { PROVINCE_NAMES } from '../../../src/shared/care-content';
 import { finish } from '../../src/auth';
@@ -28,6 +28,7 @@ export default function Baby() {
   const earliest = new Date(2015, 0, 1);
 
   const pickDate = () => {
+    Keyboard.dismiss();
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({ value: born ?? today, mode: 'date', maximumDate: today, minimumDate: earliest, onValueChange: (_e, d) => setBorn(d) });
     }
