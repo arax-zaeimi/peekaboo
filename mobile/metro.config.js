@@ -6,9 +6,8 @@ const shared = path.resolve(__dirname, '../src');
 
 // The phone app imports code it shares with the web app and the server (../src).
 config.watchFolders = [shared];
-// One copy of React and the other libraries: always the ones installed in mobile/.
+// Code in ../src finds its libraries in mobile/node_modules too (the repository root has its own copies).
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules')];
-config.resolver.disableHierarchicalLookup = true;
 
 // The shared code imports its own files as './crypto.js' (how TypeScript wants it for Node).
 // Metro looks for a file with exactly that name, so try the TypeScript file instead.
