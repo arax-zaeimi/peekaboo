@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ambient, BabyStatus, GuestPermission, Mode } from '../../shared/protocol';
+import { AlertWatcher, type AlertKind } from '@/lib/alerts';
 import { ALL_SCENES } from '@/baby/scenes';
 import { AgeSetting } from '@/components/age-picker';
 import { LightControl } from '@/components/night-light';
@@ -30,7 +31,6 @@ const AMBIENT: Ambient[] = ['noise', 'heart', 'lullaby'];
 export const NIGHT_VIEW = 'brightness-200 contrast-125 grayscale';
 
 /** Alerts are kept by kind, so the log follows a change of language. */
-type AlertKind = 'security' | 'noSignal' | 'loud' | 'move' | 'camera' | 'time';
 const alertText = (k: AlertKind) => {
   const a = msg().watch.alert;
   return { title: a[`${k}Title`], body: a[`${k}Body`] };
@@ -75,7 +75,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const [age, setAge] = useState<number | null>(null);
   const [notifyAsk, setNotifyAsk] = useState(() => 'Notification' in window && Notification.permission === 'default');
   const samples = useRef<{ sound: number; motion: number }[]>([]);
-  const alertState = useRef({ loudFor: 0, moveFor: 0, lastMode: null as Mode | null, cameraLost: false, cooldown: { sound: 0, motion: 0 }, showSince: 0, lastStatusAt: 0 });
+  const watcher = useRef(new AlertWatcher());
+  const showSince = useRef(0);
   const thRef = useRef(th);
   thRef.current = th;
   const audioCtx = useRef<AudioContext | null>(null);
@@ -169,11 +170,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
     void c.start();
     const unsub = s.subscribe(() => { if (s.online.has(babyId)) c.kick(); });
     const watchdog = window.setInterval(() => {
-      const a = alertState.current;
-      if (a.lastStatusAt && Date.now() - a.lastStatusAt > 8000) {
-        a.lastStatusAt = 0;
-        alertRef.current('noSignal');
-      }
+      if (watcher.current.silent()) alertRef.current('noSignal');
     }, 2000);
     return () => {
       clearInterval(watchdog);
@@ -190,27 +187,17 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const nameOf = (id: string) => s.device(id)?.name ?? msg().watch.someone;
 
   function onStatus(x: BabyStatus) {
-    const a = alertState.current;
-    a.lastStatusAt = Date.now();
     setSt(x);
     samples.current.push({ sound: x.sound, motion: x.motion });
     if (samples.current.length > 120) samples.current.shift();
     drawSpark();
     // Another parent tapped Show me after us: the baby now sees them, so turn our camera off.
     const shownBy = x.showingParentId && x.showingParentId !== s.identity.id ? nameOf(x.showingParentId) : '';
-    if (call.current?.showing && shownBy && Date.now() - a.showSince > 4000) {
+    if (call.current?.showing && shownBy && Date.now() - showSince.current > 4000) {
       toast(msg().watch.takenOver(shownBy));
       void setShow(false);
     }
-    const lim = thRef.current, now = Date.now();
-    a.loudFor = x.sound >= lim.sound ? a.loudFor + 1 : 0;
-    a.moveFor = x.mode === 'sleep' && x.motion >= lim.motion ? a.moveFor + 1 : 0;
-    if (a.loudFor >= 3 && now > a.cooldown.sound) { a.cooldown.sound = now + 60_000; alertRef.current('loud'); }
-    if (a.moveFor >= 3 && now > a.cooldown.motion) { a.cooldown.motion = now + 60_000; alertRef.current('move'); }
-    if (!x.camera && !a.cameraLost) alertRef.current('camera');
-    a.cameraLost = !x.camera;
-    if (a.lastMode === 'play' && x.mode === 'rest') alertRef.current('time', true);
-    a.lastMode = x.mode;
+    for (const a of watcher.current.status(x, thRef.current)) alertRef.current(a.kind, a.quiet);
   }
 
   function drawSpark() {
@@ -247,7 +234,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   async function setShow(on: boolean) {
     try {
       const cam = await call.current!.setShowMe(on);
-      if (cam) alertState.current.showSince = Date.now();
+      if (cam) showSince.current = Date.now();
       if (selfView.current) selfView.current.srcObject = cam;
       setShowing(!!cam);
     } catch {
