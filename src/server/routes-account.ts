@@ -13,8 +13,8 @@ import { accountInfo, parentExpiry } from './app.js';
 import { HttpError, parse, type Ctx, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
 import {
-  clearDeviceCookie, clearTicketCookie, clientIp, hashToken, newToken, readDeviceToken, readGoogleCookie, readTicket,
-  setDeviceCookie, setGoogleCookie, setTicketCookie,
+  endDeviceToken, endTicket, clientIp, hashToken, newToken, readDeviceToken, readGoogleCookie, readTicket,
+  grantDeviceToken, setGoogleCookie, grantTicket,
 } from './security.js';
 
 const WEAK: Record<string, string> = {
@@ -74,7 +74,7 @@ export function accountRoutes(d: Deps): Routes {
         const id = randomId(16);
         const ok = store.createAccount({ id, email: b.email, name: b.name, passwordHash: await hashPassword(b.password), googleSub: null, recoveryHash: hashRecoveryCode(recoveryCode) });
         if (!ok) throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
-        setTicketCookie(ctx.req, ctx.res, cfg, tickets.issue(id, false));
+        grantTicket(ctx.req, ctx.res, cfg, tickets.issue(id, false));
         return { recoveryCode };
       },
     },
@@ -89,7 +89,7 @@ export function accountRoutes(d: Deps): Routes {
         if (a.locked_until && a.locked_until > Date.now()) throw new HttpError(429, LOCKED);
         if (!(await checkPassword(b.password, a.password_hash))) { store.recordFailure(a.id); throw new HttpError(401, BAD_LOGIN); }
         store.clearFailures(a.id);
-        setTicketCookie(ctx.req, ctx.res, cfg, tickets.issue(a.id, !!a.totp));
+        grantTicket(ctx.req, ctx.res, cfg, tickets.issue(a.id, !!a.totp));
         return { twoStep: !!a.totp };
       },
     },
@@ -131,7 +131,7 @@ export function accountRoutes(d: Deps): Routes {
         store.updateAccount(a.id, { password_hash: await hashPassword(b.password), totp: null, google_sub: null, recovery_hash: hashRecoveryCode(recoveryCode) });
         store.clearFailures(a.id);
         signOutAccount(a.id);
-        setTicketCookie(ctx.req, ctx.res, cfg, tickets.issue(a.id, false));
+        grantTicket(ctx.req, ctx.res, cfg, tickets.issue(a.id, false));
         return { recoveryCode };
       },
     },
@@ -167,7 +167,7 @@ export function accountRoutes(d: Deps): Routes {
           const r = store.attachParentDevice({ familyId, accountId: a.id, id, pub: b.pub, name: b.name, tokenHash: hashToken(devToken), expiresAt, agent });
           if (r === 'taken') throw new HttpError(409, 'This device is already set up.');
           fresh = r === 'new';
-          setDeviceCookie(ctx.req, ctx.res, cfg, devToken, expiresAt);
+          grantDeviceToken(ctx.req, ctx.res, cfg, devToken, expiresAt);
         } else {
           // Creating an account on a parent device that is already in a family links the two.
           const current = readDeviceToken(ctx.req, cfg);
@@ -175,7 +175,7 @@ export function accountRoutes(d: Deps): Routes {
           if (dv && dv.id === id && dv.role === 'parent' && dv.approved === 1 && !dv.account_id) {
             familyId = dv.family_id;
             store.linkDeviceAccount(dv.id, a.id, familyId, parentExpiry(d, familyId), agent);
-            setDeviceCookie(ctx.req, ctx.res, cfg, current!, parentExpiry(d, familyId));
+            grantDeviceToken(ctx.req, ctx.res, cfg, current!, parentExpiry(d, familyId));
           } else {
             if (!b.baby) throw new HttpError(400, 'Tell us about your baby first.');
             if (store.deviceExists(id)) throw new HttpError(409, 'This device is already set up.');
@@ -183,11 +183,11 @@ export function accountRoutes(d: Deps): Routes {
             const expiresAt = Date.now() + store.settings(familyId).sessionDays * 86_400_000;
             store.createFamily(familyId, { id, name: b.name, pub: b.pub, role: 'parent', tokenHash: hashToken(devToken), accountId: a.id, expiresAt, agent });
             store.saveBaby(familyId, randomId(16), b.baby, true);
-            setDeviceCookie(ctx.req, ctx.res, cfg, devToken, expiresAt);
+            grantDeviceToken(ctx.req, ctx.res, cfg, devToken, expiresAt);
           }
         }
         tickets.spend(token);
-        clearTicketCookie(ctx.req, ctx.res, cfg);
+        endTicket(ctx.req, ctx.res, cfg);
         if (fresh) hub.notifyFamily(familyId, { t: 'new-sign-in', deviceId: id });
         hub.notifyFamily(familyId, { t: 'devices-changed' });
         return { familyId, newDevice: fresh };
@@ -202,7 +202,7 @@ export function accountRoutes(d: Deps): Routes {
         if (dv.role !== 'parent') throw new HttpError(403, 'Only a parent can do that.');
         if (!dv.account_id) throw new HttpError(409, 'Create an account first, so you can sign in again.');
         store.signOutDevice(dv.id, hashToken(newToken()));
-        clearDeviceCookie(ctx.req, ctx.res, cfg);
+        endDeviceToken(ctx.req, ctx.res, cfg);
         hub.disconnectDevice(dv.id);
         hub.notifyFamily(dv.family_id, { t: 'devices-changed' });
         return { ok: true };
@@ -329,7 +329,7 @@ export function accountRoutes(d: Deps): Routes {
         const parentsLeft = store.familyDevices(familyId).some((x) => x.role === 'parent' && x.approved);
         if (!parentsLeft && !store.familyAccounts(familyId).length) { hub.disconnectFamily(familyId); store.deleteFamily(familyId); }
         else hub.notifyFamily(familyId, { t: 'devices-changed' });
-        clearDeviceCookie(ctx.req, ctx.res, cfg);
+        endDeviceToken(ctx.req, ctx.res, cfg);
         return { ok: true };
       },
     },
@@ -403,6 +403,6 @@ export async function googleCallback(d: Deps, req: IncomingMessage, res: ServerR
     if (!d.store.createAccount({ id, email: who.email, name: who.name, passwordHash: null, googleSub: who.sub, recoveryHash: null })) return fail('error');
     a = d.store.account(id)!;
   }
-  setTicketCookie(req, res, d.cfg, d.tickets.issue(a.id, !!a.totp));
+  grantTicket(req, res, d.cfg, d.tickets.issue(a.id, !!a.totp));
   redirect(res, `${back}${sep}auth=google`);
 }

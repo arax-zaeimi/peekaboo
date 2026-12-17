@@ -7,7 +7,7 @@ import type { ServerMessage } from '../shared/protocol.js';
 import type { Config } from './config.js';
 import type { Store } from './db.js';
 import { ClientMessage } from './schemas.js';
-import { RateLimiter, hashToken, isSameOrigin, readDeviceToken } from './security.js';
+import { RateLimiter, hashToken, isApp, isSameOrigin, readDeviceToken } from './security.js';
 
 interface Conn { ws: WebSocket; deviceId: string; familyId: string; role: string; tokenHash: string; alive: boolean }
 
@@ -51,7 +51,7 @@ export class Hub {
       socket.destroy();
     };
     if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') return reject(404, 'Not Found');
-    if (!isSameOrigin(req, this.cfg)) return reject(403, 'Forbidden');
+    if (!isApp(req) && !isSameOrigin(req, this.cfg)) return reject(403, 'Forbidden');
     const token = readDeviceToken(req, this.cfg);
     const tokenHash = token ? hashToken(token) : '';
     const device = token ? this.store.deviceByToken(tokenHash) : undefined;

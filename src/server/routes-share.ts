@@ -8,7 +8,7 @@ import { fingerprint, statements, verify } from '../shared/crypto.js';
 import type { GuestOpenResponse, GuestPermission, RosterEntry } from '../shared/protocol.js';
 import { HttpError, parse, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
-import { hashToken, newToken, setDeviceCookie } from './security.js';
+import { hashToken, newToken, grantDeviceToken } from './security.js';
 
 const MAX_SHARES = 20;
 
@@ -73,7 +73,7 @@ export function shareRoutes(d: Deps): Routes {
         const token = newToken();
         store.setGuestToken(dv.id, hashToken(token));
         hub.disconnectDevice(dv.id);
-        setDeviceCookie(ctx.req, ctx.res, cfg, token, share.expires_at);
+        grantDeviceToken(ctx.req, ctx.res, cfg, token, share.expires_at);
         hub.notifyFamily(share.family_id, { t: 'devices-changed' });
         return {
           familyId: share.family_id, label: share.label, expiresAt: share.expires_at,

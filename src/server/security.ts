@@ -14,6 +14,34 @@ export function isHttps(req: IncomingMessage, cfg: Config): boolean {
   return cfg.trustProxy && req.headers['x-forwarded-proto'] === 'https';
 }
 
+// ---------- how a client carries its tokens ----------
+// A browser keeps them in HttpOnly cookies. The phone app sends `X-Peekaboo-App: 1` instead: it keeps
+// its tokens itself, gets them in the response body, and sends the device token as
+// `Authorization: Bearer` and the sign-in ticket as `X-Peekaboo-Ticket`. In that mode cookies are
+// neither read nor set, and the same-origin check is skipped. That check stops other websites from
+// using a browser's cookies, and a web page on another site cannot send this header: the browser
+// would first ask permission (a preflight request), and this server never grants it.
+export const isApp = (req: IncomingMessage): boolean => req.headers['x-peekaboo-app'] === '1';
+
+type Grants = { token?: string; ticket?: string };
+const grants = new WeakMap<ServerResponse, Grants>();
+
+/** What this response handed to an app client. The caller adds it to the JSON body. */
+export const grantsOf = (res: ServerResponse): Grants | undefined => grants.get(res);
+
+function grantFor(res: ServerResponse): Grants {
+  let g = grants.get(res);
+  if (!g) grants.set(res, (g = {}));
+  return g;
+}
+
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+function bearer(req: IncomingMessage): string | null {
+  const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
+  return m ? m[1]! : null;
+}
+
 type CookieKind = 'device' | 'ticket' | 'google';
 const COOKIE_NAMES: Record<CookieKind, string> = { device: 'pkb', ticket: 'pkb_t', google: 'pkb_g' };
 const cookieName = (kind: CookieKind, secure: boolean) => (secure ? '__Host-' : '') + COOKIE_NAMES[kind];
@@ -37,19 +65,30 @@ function readCookie(req: IncomingMessage, cfg: Config, kind: CookieKind): string
   return null;
 }
 
-/** The device's access token. `expiresAt` follows the device's sign-in (none for baby screens). */
-export function setDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string, expiresAt: number | null = null): void {
+function setDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string, expiresAt: number | null): void {
   const age = expiresAt ? Math.min(MAX_AGE, (expiresAt - Date.now()) / 1000) : MAX_AGE;
   setCookie(req, res, cfg, 'device', token, age, 'Strict');
 }
 
-export function clearDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
-  setCookie(req, res, cfg, 'device', '', 0, 'Strict');
+/** Gives this device its access token. `expiresAt` follows the device's sign-in (none for baby screens). */
+export function grantDeviceToken(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string, expiresAt: number | null = null): void {
+  if (isApp(req)) grantFor(res).token = token;
+  else setDeviceCookie(req, res, cfg, token, expiresAt);
+}
+
+/** Moves a browser's cookie end date forward when its sign-in is extended. An app tracks no end date. */
+export function extendDeviceCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string, expiresAt: number): void {
+  if (!isApp(req)) setDeviceCookie(req, res, cfg, token, expiresAt);
+}
+
+/** Forgets the browser's token. An app drops its own copy. */
+export function endDeviceToken(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
+  if (!isApp(req)) setCookie(req, res, cfg, 'device', '', 0, 'Strict');
 }
 
 export function readDeviceToken(req: IncomingMessage, cfg: Config): string | null {
-  const v = readCookie(req, cfg, 'device');
-  return v && /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
+  const v = isApp(req) ? bearer(req) : readCookie(req, cfg, 'device');
+  return v && TOKEN.test(v) ? v : null;
 }
 
 /**
@@ -57,17 +96,19 @@ export function readDeviceToken(req: IncomingMessage, cfg: Config): string | nul
  * SameSite=Lax because Google sends the browser back with a cross-site redirect; it is only
  * accepted by same-origin POSTs, which also check the Origin header.
  */
-export function setTicketCookie(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string): void {
-  setCookie(req, res, cfg, 'ticket', token, 600, 'Lax');
+export function grantTicket(req: IncomingMessage, res: ServerResponse, cfg: Config, token: string): void {
+  if (isApp(req)) grantFor(res).ticket = token;
+  else setCookie(req, res, cfg, 'ticket', token, 600, 'Lax');
 }
 
-export function clearTicketCookie(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
-  setCookie(req, res, cfg, 'ticket', '', 0, 'Lax');
+export function endTicket(req: IncomingMessage, res: ServerResponse, cfg: Config): void {
+  if (!isApp(req)) setCookie(req, res, cfg, 'ticket', '', 0, 'Lax');
 }
 
 export function readTicket(req: IncomingMessage, cfg: Config): string | null {
-  const v = readCookie(req, cfg, 'ticket');
-  return v && /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
+  const h = req.headers['x-peekaboo-ticket'];
+  const v = isApp(req) ? (typeof h === 'string' ? h : null) : readCookie(req, cfg, 'ticket');
+  return v && TOKEN.test(v) ? v : null;
 }
 
 /** Google sign-in state (state, nonce, PKCE verifier), sealed by the server's key. */
