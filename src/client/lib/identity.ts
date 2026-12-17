@@ -7,11 +7,11 @@
 // Trusted public keys are pinned locally. The server is only a messenger:
 // it can drop or delay messages but cannot make a device trust a new key.
 import {
-  generateDeviceKey, guestSecretFrom, importGuestKey, guestFragment, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
+  guestSecretFrom, importGuestKey, guestFragment, inviteKeys, mac, macVerify, newGuestKey, newInviteCode, sign, statements, verify, type DeviceKey,
 } from '../../shared/crypto.js';
 import type { DeviceInfo, GuestOpenResponse, GuestPermission, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry } from '../../shared/protocol.js';
 import { api } from './api.js';
-import { kv, requestPersistence } from './store.js';
+import { platform } from './platform.js';
 
 export type Identity = DeviceKey;
 
@@ -21,21 +21,26 @@ type TrustMap = Record<string, RosterEntry>;
 /** Codes this device handed out. `auto`: approve a verified claim without asking (the person is right here). */
 type InviteMap = Record<string, { code: string; keepUntil: number; auto?: boolean }>;
 
+const kv = {
+  get: <T>(key: string) => platform().kv.get<T>(key),
+  set: (key: string, value: unknown) => platform().kv.set(key, value),
+  clear: () => platform().kv.clear(),
+};
+
 export async function loadIdentity(): Promise<Identity | null> {
-  try { return (await kv.get<Identity>('identity')) ?? null; } catch { return null; }
+  try { return await platform().keys.load(); } catch { return null; }
 }
 
 async function newIdentity(): Promise<Identity> {
-  const id = await generateDeviceKey();
+  const id = await platform().keys.make();
   await kv.clear();
-  await kv.set('identity', id);
-  await requestPersistence();
+  await platform().keys.save(id);
   return id;
 }
 
 export async function forgetDevice(): Promise<void> {
   try { await kv.clear(); } catch { /* ignore */ }
-  try { Object.keys(localStorage).filter((k) => k.startsWith('pkb.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+  platform().clearPrefs();
 }
 
 async function pin(entries: RosterEntry[]): Promise<void> {
@@ -210,12 +215,11 @@ export async function joinFamily(inv: OpenedInvite, name: string): Promise<void>
  * leaves this phone as it was.
  */
 export async function moveToFamily(inv: OpenedInvite, name: string): Promise<void> {
-  const id = await generateDeviceKey();
+  const id = await platform().keys.make();
   const joinMac = await mac(inv.macKey, statements.join(inv.lookupId, id.id, id.pub, 'parent'));
   await api.moveToFamily({ lookupId: inv.lookupId, pub: id.pub, name, joinMac });
   await kv.clear();
-  await kv.set('identity', id);
-  await requestPersistence();
+  await platform().keys.save(id);
   await pin(inv.info.roster);
 }
 

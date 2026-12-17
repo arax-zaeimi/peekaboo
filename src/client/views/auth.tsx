@@ -15,25 +15,10 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Rich, useLang, useT } from '@/i18n';
-import { api, ApiError, type Ticket } from '@/lib/api';
+import { api, type Ticket } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
-import { freshIdentity, loadIdentity } from '@/lib/identity';
+import { completeSignIn } from '@/lib/sign-in';
 import { cn } from '@/lib/utils';
-
-/** Spends the sign-in ticket on this device. Reuses this device's key when it can (signing back in). */
-export async function completeSignIn(baby?: BabyProfile): Promise<void> {
-  const name = guessDeviceName('parent');
-  let id = await loadIdentity();
-  if (!id) id = await freshIdentity();
-  try {
-    await api.complete({ pub: id.pub, name, baby });
-  } catch (e) {
-    // The key here belongs to another device record (another account, or a baby screen): start fresh.
-    if (!(e instanceof ApiError && e.status === 409)) throw e;
-    id = await freshIdentity();
-    await api.complete({ pub: id.pub, name, baby });
-  }
-}
 
 export type AuthStep = 'welcome' | 'signup' | 'signin' | 'two-step' | 'recover' | 'baby' | 'finishing';
 
@@ -63,7 +48,7 @@ export function AuthFlow({ initial = 'welcome', notice, onBabyScreen, onJoin, go
   const finish = async (baby?: BabyProfile) => {
     setStep('finishing');
     try {
-      await completeSignIn(baby);
+      await completeSignIn(guessDeviceName('parent'), baby);
       location.replace('/');
     } catch (e) {
       setErr(errorText(e));

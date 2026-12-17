@@ -1,4 +1,5 @@
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../../shared/care.js';
+import { platform } from './platform.js';
 import type {
   AccountInfo, FamilySettings, GuestOpenResponse, GuestPermission, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
   ServerFeatures, ShareInfo,
@@ -9,19 +10,21 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const server = platform().server;
   let r: Response;
   try {
-    r = await fetch(path, {
+    r = await fetch(server.url + path, {
       method,
       credentials: 'same-origin',
-      headers: method === 'POST' ? { 'content-type': 'application/json' } : {},
+      headers: { ...server.headers(), ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
     });
   } catch {
     throw new ApiError(0, 'No connection. Check the internet and try again.');
   }
-  const data = await r.json().catch(() => ({})) as { error?: string };
+  const data = await r.json().catch(() => ({})) as { error?: string; token?: string; ticket?: string };
   if (!r.ok) throw new ApiError(r.status, data.error ?? 'Something went wrong. Please try again.');
+  if (data.token || data.ticket) server.granted({ token: data.token, ticket: data.ticket });
   return data as T;
 }
 

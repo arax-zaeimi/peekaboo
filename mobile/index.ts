@@ -1,6 +1,3 @@
+// The polyfills must run before anything that reads globalThis.crypto.
 import './polyfills';
-import { registerRootComponent } from 'expo';
-
-import App from './App';
-
-registerRootComponent(App);
+import 'expo-router/entry';
