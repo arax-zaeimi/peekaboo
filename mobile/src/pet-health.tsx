@@ -62,7 +62,7 @@ export function PetHealth({ baby }: { baby: Baby }) {
               <Pressable key={x.key} accessibilityRole="button" onPress={() => openLog(router, x.last ? { type: 'shot', entry: x.last } : { type: 'shot', preset: { type: 'shot', key: x.key } })} style={[styles.line, i > 0 && styles.divider]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>{P.shots[x.key]}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>
+                  <Text style={styles.sub}>
                     {[x.last && H.given(f.shortDate(new Date(x.last.at))), x.dueAgain && H.dueOn(day(x.dueAgain))].filter(Boolean).join(' · ') || H.state.none}
                   </Text>
                 </View>
@@ -95,7 +95,7 @@ export function PetHealth({ baby }: { baby: Baby }) {
               <Pressable key={e.id} accessibilityRole="button" onPress={() => openLog(router, { type: 'vet', entry: e })} style={[styles.line, i > 0 && styles.divider]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={2}>{describeEntry(e, t, f.digits)}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>
+                  <Text style={styles.sub}>
                     {e.data.type === 'vet' && [e.data.vet, e.data.cost !== undefined && H.cost(f.digits(e.data.cost)), e.data.followUp && H.followUp(day(e.data.followUp))].filter(Boolean).join(' · ')}
                   </Text>
                 </View>

@@ -35,7 +35,7 @@ export function DueRow({ due, now, onDone }: { due: Due; now: number; onDone: ()
       <Text style={styles.glyph}>{done ? '✅' : KIND_GLYPH[p.kind]}</Text>
       <View style={{ flex: 1 }}>
         <Text style={[styles.name, done && styles.struck]} numberOfLines={1}>{p.name}{p.dose ? ` · ${p.dose}` : ''}</Text>
-        <Text style={[styles.sub, late && { color: colors.danger, fontWeight: '700' }]} numberOfLines={1}>{done ? text : `${L.status[due.status]} · ${text}`}</Text>
+        <Text style={[styles.sub, late && { color: colors.danger, fontWeight: '700' }]}>{done ? text : `${L.status[due.status]} · ${text}`}</Text>
       </View>
       {!done ? <View style={{ minWidth: 96 }}><Button title={L.markDone} variant={late || due.status === 'due' ? 'primary' : 'outline'} onPress={onDone} /></View> : null}
     </View>
@@ -74,8 +74,8 @@ export function PlansSection({ baby, plans, doses, now }: { baby: Baby; plans: P
                 <Text style={styles.glyph}>{KIND_GLYPH[p.data.kind]}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>{p.data.name}{p.data.dose ? ` · ${p.data.dose}` : ''}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>{planLine(p.data, t, lang, f.digits)}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>{ended ? L.finished : f.digits(`${last ? L.last(day(last)) : L.never}${next ? ` · ${L.next(day(next))}` : ''}`)}</Text>
+                  <Text style={styles.sub}>{planLine(p.data, t, lang, f.digits)}</Text>
+                  <Text style={styles.sub}>{ended ? L.finished : f.digits(`${last ? L.last(day(last)) : L.never}${next ? ` · ${L.next(day(next))}` : ''}`)}</Text>
                 </View>
                 {!ended ? <View style={{ minWidth: 88 }}><Button title={L.markDone} variant="outline" onPress={() => void markDone(p)} /></View> : null}
               </Pressable>
