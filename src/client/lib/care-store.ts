@@ -2,6 +2,7 @@
 // records live on the server (encrypted at rest) and are fetched when a screen needs them.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Baby, Entry, EntryData } from '../../shared/care.js';
+import type { Plan, PlanData } from '../../shared/pets.js';
 import { api } from './api.js';
 import { platform } from './platform.js';
 import { prefs } from './prefs.js';
@@ -85,6 +86,32 @@ export function useSaveEntry() {
 
 export async function deleteEntry(id: string): Promise<void> {
   await api.deleteEntry(id);
+  bumpCare();
+}
+
+/** The repeating care (medicine, flea and tick, grooming) of one pet. */
+export function usePlans(babyId: string | undefined): { plans: Plan[] | null; error: unknown } {
+  const epoch = useEpoch();
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const last = useRef('');
+  useEffect(() => {
+    if (!babyId) return;
+    let dead = false;
+    if (last.current !== babyId) { setPlans(null); last.current = babyId; }
+    api.plans(babyId).then((r) => { if (!dead) { setPlans(r.plans); setError(null); } }).catch((e) => { if (!dead) setError(e); });
+    return () => { dead = true; };
+  }, [babyId, epoch]);
+  return { plans: last.current === babyId ? plans : null, error };
+}
+
+export async function savePlan(babyId: string, data: PlanData, id?: string): Promise<void> {
+  if (id) await api.updatePlan(id, data); else await api.addPlan(babyId, data);
+  bumpCare();
+}
+
+export async function deletePlan(id: string): Promise<void> {
+  await api.deletePlan(id);
   bumpCare();
 }
 

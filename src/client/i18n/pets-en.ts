@@ -74,6 +74,146 @@ export const petsEn = {
     vet: (reason: string) => `Vet · ${reason}`,
     groom: (task: string) => task,
   },
+
+  age: {
+    days: (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`,
+    weeks: (k: number) => `${k} ${k === 1 ? 'week' : 'weeks'}`,
+  },
+
+  tiles: {
+    meals: 'Meals', walks: 'Walks', bathroom: 'Bathroom', water: 'Water', medicine: 'Medicine', symptoms: 'Symptoms', grooming: 'Grooming', vet: 'Vet visits',
+    notEaten: (k: number) => `${k} not eaten`,
+    treats: (k: number) => `${k} ${k === 1 ? 'treat' : 'treats'}`,
+    walkCount: (k: number) => `${k} ${k === 1 ? 'walk' : 'walks'}`,
+    peePoop: (pee: number, poop: number) => `${pee} pee · ${poop} poop`,
+  },
+
+  chart: {
+    titles: { meals: 'Meals per day', walks: 'Walking time per day', bathroom: 'Bathroom visits per day', water: 'Water checks per day' } as Record<string, string>,
+    labels: { meals: 'Meals', walks: 'Walks', bathroom: 'Bathroom', water: 'Water' } as Record<string, string>,
+  },
+
+  log: {
+    mealKind: 'What was it?', meal: 'Meal', treat: 'Treat', ate: 'How much was eaten?', food: 'Food (optional)', foodPlaceholder: 'Kibble, chicken, wet food',
+    grams: 'Amount in grams (optional)', waterAmount: 'How much water?', pee: 'Pee', poop: 'Poop', stool: 'What was the stool like?',
+    signs: 'What did you notice?', severity: 'How bad is it?', kg: 'Weight', bcs: 'Body condition score, 1 to 9 (optional)',
+    bcsHelp: 'About 4 or 5 is ideal. Your vet can show you how to score.', shotWhich: 'Which shot?', dueAgain: 'Next one due (optional)',
+    dueAgainHelp: 'Your vet tells you when.', reason: 'Reason for the visit', reasonPlaceholder: 'Yearly check, limping, shots', vetName: 'Vet or clinic (optional)',
+    cost: 'Cost (optional)', followUp: 'Follow-up on (optional)', task: 'What was done?', tempHelp: 'Normal for dogs and cats is about 38.3 to 39.2 °C.',
+    startWalk: 'Start walk', endWalk: 'End walk',
+  },
+
+  today: {
+    old: (age: string) => `${age} old`,
+    lastMeal: 'Last meal', lastBathroom: 'Last bathroom', lastWalk: 'Last walk', walkingNow: 'Out on a walk',
+    quick: { meal: 'Meal', walk: 'Walk', potty: 'Bathroom', water: 'Water' },
+    stopWalk: 'End walk',
+    careTitle: 'Medicine and care', manage: 'Manage', nothingDue: 'Nothing due today.', done: 'Done', undo: 'Undo',
+    watchTitle: 'Worth a call to the vet',
+    watchSub: 'These are patterns in what you logged, not a diagnosis. If you are worried, call your vet.',
+    callVet: (name: string) => `Call ${name}`, callEmergency: 'Call the emergency vet', noVetPhone: 'Add your vet’s phone in the profile to call from here.',
+    shotsOverdue: (k: number) => `${k} ${k === 1 ? 'shot is' : 'shots are'} overdue`, shotsSoon: (k: number) => `${k} ${k === 1 ? 'shot is' : 'shots are'} due soon`,
+    seeHealth: 'See health',
+    week: 'Last 7 days', month: 'Last 30 days',
+  },
+
+  flags: {
+    urgent: {
+      straining: 'Straining to pee, or passing little or no urine, can be an emergency. Call a vet now.',
+      breathing: 'Trouble breathing is an emergency. Go to a vet now.',
+      'swollen-belly': 'A swollen or hard belly can be an emergency, especially in a large dog. Go to a vet now.',
+      'ate-toxin': 'Ate something harmful? Call a vet or a pet poison line now, before any signs show.',
+      seizure: 'A seizure needs a vet now.',
+    } as Record<string, string>,
+    strainingCat: 'A cat straining to pee, or passing little or no urine, can have a blockage. This can be life-threatening within a day. Go to a vet now.',
+    severe: 'You marked something as severe. Call your vet now.',
+    tempExtreme: 'That temperature is far from normal (usually 38.3 to 39.2 °C). Call a vet now.',
+    fever: 'A temperature of 39.5 °C or more is a fever. Tell your vet today.',
+    vomitingMany: (k: number) => `Vomited ${k} times in a day. Call your vet today.`,
+    vomitingDays: (k: number) => `Vomiting on ${k} of the last 4 days. Tell your vet.`,
+    diarrhea: (k: number) => `Loose stools on ${k} of the last 3 days. Tell your vet if it continues.`,
+    bloodStool: 'Blood in the stool. Tell your vet today.',
+    notEating: 'Skipped the last meals. If it goes on for a day or two, call your vet.',
+    notEatingCat: 'Skipped the last meals. Cats should not go a full day without eating. Call your vet.',
+    drinkingMore: (k: number) => `Drinking more than usual on ${k} of the last 5 days. This can be an early sign of illness. Tell your vet.`,
+    lowEnergy: (k: number) => `Low energy or hiding on ${k} of the last 3 days. Pets often hide pain. Tell your vet.`,
+    weightLoss: (pct: number) => `Weight is down ${pct}% lately. Tell your vet.`,
+    weightGain: (pct: number) => `Weight is up ${pct}% over about 3 months. Ask your vet about food and exercise.`,
+  },
+
+  plans: {
+    title: 'Medicine and care', intro: 'Medicine, flea and tick, worming and grooming that repeat. Mark each one done and the next is worked out for you.',
+    kinds: { med: 'Medicine', prevent: 'Flea, tick or worming', task: 'Grooming or other care' } as Record<string, string>,
+    namePlaceholders: { med: 'Apoquel', prevent: 'Flea and tick', task: 'Nail trim' } as Record<string, string>,
+    kind: 'What kind of care?', task: 'Which task?', taskName: 'Name (optional)', name: 'Name',
+    freq: 'How often?', daily: 'Every day, at set times', every: 'Every few days, weeks or months',
+    times: 'Times of day', everyN: 'Every how many?', unit: 'Days, weeks, months or years',
+    units: { day: 'Days', week: 'Weeks', month: 'Months', year: 'Years' } as Record<string, string>,
+    start: 'First due on', startHelp: 'The first day it is due.', end: 'Last day (optional)', endHelp: 'For a course of medicine.',
+    dailyAt: (times: string) => `Every day at ${times}`,
+    everyUnit: (k: number, unit: string) => {
+      const one = { day: 'day', week: 'week', month: 'month', year: 'year' }[unit] ?? unit;
+      return k === 1 ? `Every ${one}` : `Every ${k} ${one}s`;
+    },
+    until: (d: string) => `until ${d}`,
+    doneAt: (time: string) => `Done at ${time}`,
+    today: 'Today', tomorrow: 'Tomorrow', daysLate: (k: number) => `${k} ${k === 1 ? 'day' : 'days'} late`,
+    last: (d: string) => `Last: ${d}`, next: (d: string) => `Next: ${d}`, never: 'Not done yet', finished: 'Finished',
+    add: 'Add care', edit: 'Change', empty: 'Nothing set up yet. Add the medicine or flea and tick treatment and Peekaboo keeps track.',
+    save: 'Save', saved: 'Saved', deleteTitle: 'Delete this care?', deleteBody: 'The records of doses already given stay.', delete: 'Delete',
+    markDone: 'Done', status: { overdue: 'Overdue', due: 'Due', upcoming: 'Coming up', done: 'Done' } as Record<string, string>,
+  },
+
+  health: {
+    title: 'Health',
+    shots: 'Shots', shotsHelp: 'Record each shot and when the next is due. Peekaboo reminds you here and on Today.',
+    state: { overdue: 'Overdue', soon: 'Due soon', none: 'Not recorded', ok: 'Up to date' } as Record<string, string>,
+    given: (d: string) => `Given ${d}`, dueOn: (d: string) => `Next due ${d}`,
+    addShot: 'Record a shot',
+    guideTitle: 'A general timeline', guideNote: 'Your vet knows the schedule where you live. This is only a guide.',
+    guide: {
+      dog: [
+        '6 to 8 weeks: first distemper and parvo (DHPP) shot, then boosters every 2 to 4 weeks until about 16 weeks.',
+        '12 to 16 weeks: first rabies shot (the rules differ by place).',
+        'About 1 year: boosters for DHPP and rabies.',
+        'Then every 1 to 3 years, as your vet and local rules say.',
+        'Bordetella, Lyme, leptospirosis and dog flu depend on where you live and what your dog does.',
+      ],
+      cat: [
+        '6 to 8 weeks: first FVRCP shot, then boosters every 2 to 4 weeks until about 16 weeks.',
+        '12 to 16 weeks: first rabies shot (the rules differ by place).',
+        'Kittens: FeLV is usually 2 shots a few weeks apart and a booster at 1 year. Adult cats go by risk, such as going outside.',
+        'About 1 year: boosters.',
+        'Then every 1 to 3 years, as your vet says.',
+      ],
+      other: ['Ask your vet which shots your pet needs, and when.'],
+    } as Record<string, string[]>,
+    visits: 'Vet visits', noVisits: 'No visits yet.', logVisit: 'Log a visit', followUp: (d: string) => `Follow-up ${d}`, cost: (c: string) => `Cost ${c}`,
+    cardTitle: 'Sitter and emergency card', cardHint: 'One page to share with a sitter, a kennel or an emergency vet.', openCard: 'Open the card',
+    conditions: 'Allergies and conditions', editProfile: 'Edit profile',
+  },
+
+  weight: {
+    title: 'Weight', add: 'Add a weigh-in', empty: 'No weigh-ins yet. Weigh at home: step on a scale with your pet, then without, and subtract.',
+    latest: 'Latest', change: (pct: number, days: number) => `${pct > 0 ? '+' : ''}${pct}% over about ${days} days`,
+    score: (k: number) => `Body score ${k} of 9`, scoreNote: 'About 4 or 5 is ideal for most pets.',
+    chart: 'Weight over time', history: 'History', young: 'A growing pet gains weight. Changes matter most for an adult.',
+  },
+
+  reports: { title: 'Reports', days7: '7 days', days30: '30 days', empty: 'Nothing logged in this time yet.' },
+
+  card: {
+    title: (name: string) => `${name}: care card`,
+    about: 'About', approx: 'age is a guess', food: 'Food and routine', care: 'Medicine and care', health: 'Health', vets: 'Vets and emergencies', sitter: 'Good to know',
+    dueOn: (d: string) => `next due ${d}`, given: (d: string) => `given ${d}`,
+    emergency: 'Emergency vet:',
+    poison: 'Poison help (fees may apply): ASPCA 888-426-4435 · Pet Poison Helpline 855-764-7661',
+    permission: (name: string) => `I give permission for ${name} to be taken to a vet in an emergency, and I will cover urgent care.`,
+    permissionToggle: (name: string) => `Include permission to take ${name} to a vet`,
+    share: 'Share', copy: 'Copy', print: 'Print', copied: 'Copied',
+    hint: 'You choose who gets this. Nothing is sent anywhere until you share it.',
+    empty: 'Add details in the profile and they appear here.',
+  },
 };
 
 export type PetsMessages = typeof petsEn;

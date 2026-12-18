@@ -1,4 +1,5 @@
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../../shared/care.js';
+import type { Plan, PlanData } from '../../shared/pets.js';
 import { platform } from './platform.js';
 import type {
   AccountInfo, FamilySettings, GuestOpenResponse, GuestPermission, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
@@ -95,6 +96,12 @@ export const api = {
   addEntry: (b: { babyId: string; at: number; end: number | null; data: EntryData }) => call<{ entry: Entry }>('POST', '/api/entries', b),
   updateEntry: (b: { id: string; at: number; end: number | null; data: EntryData }) => call<{ entry: Entry }>('POST', '/api/entries/update', b),
   deleteEntry: (id: string) => call('POST', '/api/entries/delete', { id }),
+
+  // ---------- repeating care (pets) ----------
+  plans: (baby: string) => call<{ plans: Plan[] }>('GET', '/api/plans' + q({ baby })),
+  addPlan: (babyId: string, data: PlanData) => call<{ plan: Plan }>('POST', '/api/plans', { babyId, data }),
+  updatePlan: (id: string, data: PlanData) => call<{ plan: Plan }>('POST', '/api/plans/update', { id, data }),
+  deletePlan: (id: string) => call('POST', '/api/plans/delete', { id }),
 
   // ---------- smart insights ----------
   insight: (baby: string) => call<{ insight: Insight | null; fresh: boolean }>('GET', '/api/insights' + q({ baby })),
