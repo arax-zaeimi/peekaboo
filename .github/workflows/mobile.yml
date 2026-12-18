@@ -1,9 +1,11 @@
 name: Mobile
 
-# Checks the phone app: types, then a debug Android build. The build runs on Linux because
-# Windows' 260-character path limit stops the Android native build there. The APK is kept for a
-# week so it can be installed on an emulator (see mobile/README.md).
+# Checks the phone app: types, then two Android builds. They run on Linux because Windows'
+# 260-character path limit stops the Android native build there. Both APKs are kept for a week
+# (see mobile/README.md): the debug one for an emulator with Metro, and the release one, which
+# carries its own JavaScript, for a real phone.
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'mobile/**'
@@ -44,4 +46,31 @@ jobs:
         with:
           name: peekaboo-debug-x86_64
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  # The app as a person would install it: JavaScript inside, so no computer needs to run Metro.
+  # Signed with the debug key, which is fine for installing by hand and not for a store.
+  phone:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build the release app for phones
+        working-directory: mobile/android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peekaboo-release-arm64
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 7
