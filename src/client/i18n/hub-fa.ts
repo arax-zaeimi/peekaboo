@@ -1,6 +1,7 @@
 // متن فارسی حساب‌ها، دفترچهٔ کودک، سلامت، رشد، پیشنهادها، مهمان‌ها و تنظیمات.
 // Persian, written for Iranian families in Canada (often with grandparents watching), not word for word.
 import type { HubMessages } from './hub-en';
+import { petsFa } from './pets-fa';
 
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const n = (x: number | string) => String(x).replace(/[0-9]/g, (d) => FA[Number(d)]!);
@@ -13,6 +14,7 @@ const dur = (min: number) => {
 const ord = (k: number) => `صدک ${n(Math.round(k))}`;
 
 export const hubFa: HubMessages = {
+  pets: petsFa,
   dur,
   ord,
 
@@ -105,6 +107,7 @@ export const hubFa: HubMessages = {
   types: {
     feed: 'شیر', pump: 'دوشیدن شیر', sleep: 'خواب', diaper: 'پوشک', growth: 'قد و وزن', temp: 'تب',
     med: 'دارو', milestone: 'مرحلهٔ رشد', vaccine: 'واکسن', note: 'یادداشت',
+    meal: 'غذا', water: 'آب', potty: 'دستشویی', walk: 'پیاده‌روی', symptom: 'نشانهٔ بیماری', weight: 'وزن', shot: 'واکسن', vet: 'دامپزشک', groom: 'نظافت',
   },
 
   today: {

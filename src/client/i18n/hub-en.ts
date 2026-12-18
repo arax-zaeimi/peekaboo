@@ -1,5 +1,6 @@
 // English text for accounts, the baby log, health, growth, insights, guests and settings.
 // hub-fa.ts must provide the same keys (checked by the type system).
+import { petsEn } from './pets-en';
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 const ord = (k: number) => {
@@ -18,6 +19,7 @@ const dur = (min: number) => {
 export const hubEn = {
   dur,
   ord,
+  pets: petsEn,
 
   auth: {
     headline: 'Everything for your baby, in one calm place.',
@@ -108,6 +110,7 @@ export const hubEn = {
   types: {
     feed: 'Feed', pump: 'Pump', sleep: 'Sleep', diaper: 'Diaper', growth: 'Growth', temp: 'Temperature',
     med: 'Medicine', milestone: 'Milestone', vaccine: 'Vaccine', note: 'Note',
+    meal: 'Meal', water: 'Water', potty: 'Bathroom', walk: 'Walk', symptom: 'Symptom', weight: 'Weight', shot: 'Shot', vet: 'Vet visit', groom: 'Grooming',
   } as Record<string, string>,
 
   today: {

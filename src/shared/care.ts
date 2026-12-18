@@ -1,21 +1,33 @@
 // Baby records shared by the server and the browser: shapes, ages and growth maths.
+import type { GroomTask, PetInfo, Severity, ShotKey, Sign, Stool } from './pets.js';
 import { WHO, type Lms } from './who.js';
 
 export type Sex = 'girl' | 'boy';
 export const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'] as const;
 export type Province = (typeof PROVINCES)[number];
 
+/** A family keeps records for babies and for pets. A pet has the same profile, plus `pet`. */
+export type Kind = 'baby' | 'pet';
+
 export interface BabyProfile {
   name: string;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD (a pet's can be a guess: see `birthApprox`). */
   birthDate: string;
   /** Used only for growth charts (the WHO standards differ for girls and boys). */
   sex: Sex | null;
   /** For the vaccine schedule. */
   province: Province | null;
+  /** Missing means a baby, so records made before pets existed stay babies. */
+  kind?: Kind;
+  /** A pet whose birthday is a best guess (a rescue, for example). */
+  birthApprox?: boolean;
+  pet?: PetInfo;
 }
 
+/** Everything in this file is named for babies, but a "baby" record is any member of the family the log is kept for, pet or child. */
 export interface Baby extends BabyProfile { id: string; createdAt: number }
+
+export const isPet = (b: { kind?: Kind }): boolean => b.kind === 'pet';
 
 export type FeedKind = 'breast' | 'bottle' | 'solids';
 export type Side = 'left' | 'right' | 'both';
@@ -30,13 +42,26 @@ export type EntryData =
   | { type: 'diaper'; wet: boolean; dirty: boolean; note?: string }
   | { type: 'growth'; weightKg?: number; lengthCm?: number; headCm?: number; note?: string }
   | { type: 'temp'; celsius: number; note?: string }
-  | { type: 'med'; name: string; dose?: string; note?: string }
+  | { type: 'med'; name: string; dose?: string; plan?: string; note?: string }
   | { type: 'milestone'; key: string; note?: string }
   | { type: 'vaccine'; key: string; note?: string }
-  | { type: 'note'; text: string };
+  | { type: 'note'; text: string }
+  // Pets. A dose or a grooming task done for a repeating plan carries that plan's id.
+  | { type: 'meal'; kind: 'meal' | 'treat'; ate: 'all' | 'some' | 'none'; food?: string; grams?: number; note?: string }
+  | { type: 'water'; amount: 'less' | 'normal' | 'more'; note?: string }
+  | { type: 'potty'; pee: boolean; poop: boolean; stool?: Stool; note?: string }
+  | { type: 'walk'; note?: string }
+  | { type: 'symptom'; signs: Sign[]; severity: Severity; note?: string }
+  | { type: 'weight'; kg: number; /** Body condition score, 1 to 9. */ bcs?: number; note?: string }
+  | { type: 'shot'; key: ShotKey; /** When the next one is due, YYYY-MM-DD. */ dueAgain?: string; note?: string }
+  | { type: 'vet'; reason: string; vet?: string; cost?: number; followUp?: string; note?: string }
+  | { type: 'groom'; task: GroomTask; plan?: string; note?: string };
 
 export type EntryType = EntryData['type'];
-export const ENTRY_TYPES: readonly EntryType[] = ['feed', 'pump', 'sleep', 'diaper', 'growth', 'temp', 'med', 'milestone', 'vaccine', 'note'];
+export const ENTRY_TYPES: readonly EntryType[] = [
+  'feed', 'pump', 'sleep', 'diaper', 'growth', 'temp', 'med', 'milestone', 'vaccine', 'note',
+  'meal', 'water', 'potty', 'walk', 'symptom', 'weight', 'shot', 'vet', 'groom',
+];
 
 export interface Entry {
   id: string;
@@ -67,9 +92,9 @@ export interface Insight {
 // ---------- ages ----------
 const DAY = 86_400_000;
 
-/** Sleep and breastfeeding have a start and an end, and can run as a timer. Everything else happens at one moment. */
+/** Sleep, breastfeeding and walks have a start and an end, and can run as a timer. Everything else happens at one moment. */
 export function isTimed(d: EntryData): boolean {
-  return d.type === 'sleep' || (d.type === 'feed' && d.kind === 'breast');
+  return d.type === 'sleep' || d.type === 'walk' || (d.type === 'feed' && d.kind === 'breast');
 }
 
 export function parseDate(d: string): Date {
@@ -195,6 +220,21 @@ export interface Totals {
   milestones: number;
   vaccines: number;
   notes: number;
+  // Pets
+  meals: number;
+  treats: number;
+  /** Meals the pet did not eat at all. */
+  mealsSkipped: number;
+  walks: number;
+  walkMin: number;
+  pees: number;
+  poops: number;
+  drinks: number;
+  symptoms: number;
+  vetVisits: number;
+  weighIns: number;
+  shots: number;
+  grooms: number;
 }
 
 /** Adds up records. A running timer counts as a feed or sleep, but adds no time until it is stopped. */
@@ -203,6 +243,7 @@ export function totalsOf(entries: Entry[]): Totals {
     feeds: 0, breastFeeds: 0, breastMin: 0, bottleFeeds: 0, bottleMl: 0, formulaMl: 0, solids: 0, pumps: 0, pumpMl: 0,
     sleeps: 0, sleepMin: 0, longestSleepMin: 0, diapers: 0, wet: 0, dirty: 0, temps: 0, maxTemp: null, meds: 0,
     growth: 0, milestones: 0, vaccines: 0, notes: 0,
+    meals: 0, treats: 0, mealsSkipped: 0, walks: 0, walkMin: 0, pees: 0, poops: 0, drinks: 0, symptoms: 0, vetVisits: 0, weighIns: 0, shots: 0, grooms: 0,
   };
   for (const e of entries) {
     const d = e.data;
@@ -223,6 +264,15 @@ export function totalsOf(entries: Entry[]): Totals {
       case 'milestone': s.milestones++; break;
       case 'vaccine': s.vaccines++; break;
       case 'note': s.notes++; break;
+      case 'meal': if (d.kind === 'treat') s.treats++; else { s.meals++; if (d.ate === 'none') s.mealsSkipped++; } break;
+      case 'water': s.drinks++; break;
+      case 'potty': if (d.pee) s.pees++; if (d.poop) s.poops++; break;
+      case 'walk': s.walks++; s.walkMin += mins; break;
+      case 'symptom': s.symptoms++; break;
+      case 'weight': s.weighIns++; break;
+      case 'shot': s.shots++; break;
+      case 'vet': s.vetVisits++; break;
+      case 'groom': s.grooms++; break;
     }
   }
   return s;

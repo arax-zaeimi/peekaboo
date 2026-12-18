@@ -1,7 +1,7 @@
 // Small building blocks shared by the parent app's screens.
 import {
-  EyeIcon, EyeOffIcon, GlassWaterIcon, MilkIcon, MoonIcon, PillIcon, RulerIcon, SparklesIcon, StickyNoteIcon, SyringeIcon,
-  ThermometerIcon, DropletsIcon, type LucideIcon,
+  BoneIcon, CupSodaIcon, EyeIcon, EyeOffIcon, FootprintsIcon, GlassWaterIcon, MilkIcon, MoonIcon, PillIcon, RulerIcon, ScaleIcon, ScissorsIcon,
+  SparklesIcon, StethoscopeIcon, StickyNoteIcon, SyringeIcon, ThermometerIcon, DropletsIcon, TriangleAlertIcon, ToiletIcon, type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { EntryType } from '../../shared/care';
@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils';
 export const TYPE_ICON: Record<EntryType, LucideIcon> = {
   feed: MilkIcon, pump: GlassWaterIcon, sleep: MoonIcon, diaper: DropletsIcon, growth: RulerIcon,
   temp: ThermometerIcon, med: PillIcon, milestone: SparklesIcon, vaccine: SyringeIcon, note: StickyNoteIcon,
+  meal: BoneIcon, water: CupSodaIcon, potty: ToiletIcon, walk: FootprintsIcon, symptom: TriangleAlertIcon,
+  weight: ScaleIcon, shot: SyringeIcon, vet: StethoscopeIcon, groom: ScissorsIcon,
 };
 
 /** Text and soft background classes for each kind of record (colours are theme tokens). */
@@ -31,12 +33,22 @@ export const TYPE_TONE: Record<EntryType, string> = {
   milestone: 'text-milestone bg-milestone/15',
   vaccine: 'text-health bg-health/12',
   note: 'text-note bg-note/12',
+  meal: 'text-feed bg-feed/12',
+  water: 'text-pump bg-pump/12',
+  potty: 'text-diaper bg-diaper/12',
+  walk: 'text-growth bg-growth/12',
+  symptom: 'text-health bg-health/12',
+  weight: 'text-growth bg-growth/12',
+  shot: 'text-health bg-health/12',
+  vet: 'text-health bg-health/12',
+  groom: 'text-milestone bg-milestone/15',
 };
 
 /** Solid dot colour for each kind of record (legends, timeline). */
 export const TYPE_DOT: Record<EntryType, string> = {
   feed: 'bg-feed', pump: 'bg-pump', sleep: 'bg-sleep', diaper: 'bg-diaper', growth: 'bg-growth',
   temp: 'bg-health', med: 'bg-health', milestone: 'bg-milestone', vaccine: 'bg-health', note: 'bg-note',
+  meal: 'bg-feed', water: 'bg-pump', potty: 'bg-diaper', walk: 'bg-growth', symptom: 'bg-health', weight: 'bg-growth', shot: 'bg-health', vet: 'bg-health', groom: 'bg-milestone',
 };
 
 export function TypeIcon({ type, className, size = 'md' }: { type: EntryType; className?: string; size?: 'sm' | 'md' | 'lg' }) {

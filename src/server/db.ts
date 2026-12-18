@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
+import type { Plan, PlanData } from '../shared/pets.js';
 import type {
   DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo,
 } from '../shared/protocol.js';
@@ -238,6 +239,22 @@ export class Store {
       this.tx(() => {
         this.db.exec('ALTER TABLE devices ADD COLUMN moving_from TEXT');
         this.db.exec('PRAGMA user_version = 4');
+      });
+    }
+    if (version < 5) {
+      // Version 5: repeating care for a pet (medicine, flea and tick, grooming). Sealed like the records.
+      this.tx(() => {
+        this.db.exec(`
+          CREATE TABLE plans (
+            id TEXT PRIMARY KEY,
+            family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+            baby_id TEXT NOT NULL REFERENCES babies(id) ON DELETE CASCADE,
+            data TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+          );
+          CREATE INDEX plans_baby ON plans(baby_id);
+        `);
+        this.db.exec('PRAGMA user_version = 5');
       });
     }
   }
@@ -476,10 +493,12 @@ export class Store {
           const same = here.find((x) => key(x.name) === key(b.name));
           if (same) {
             this.db.prepare('UPDATE entries SET baby_id = ?, family_id = ? WHERE baby_id = ?').run(same.id, to, b.id);
+            this.db.prepare('UPDATE plans SET baby_id = ?, family_id = ? WHERE baby_id = ?').run(same.id, to, b.id);
             this.db.prepare('DELETE FROM babies WHERE id = ?').run(b.id);
           } else {
             this.db.prepare('UPDATE babies SET family_id = ? WHERE id = ?').run(to, b.id);
             this.db.prepare('UPDATE entries SET family_id = ? WHERE baby_id = ?').run(to, b.id);
+            this.db.prepare('UPDATE plans SET family_id = ? WHERE baby_id = ?').run(to, b.id);
           }
           babies++;
         }
@@ -647,7 +666,7 @@ export class Store {
   entries(familyId: string, babyId: string, from: number, to: number, types?: string[]): Entry[] {
     const typeClause = types?.length ? ` AND type IN (${types.map(() => '?').join(',')})` : '';
     const rows = this.db.prepare(`SELECT id, baby_id, at, end_at, data, by_name, updated_at FROM entries
-      WHERE family_id = ? AND baby_id = ? AND ((at >= ? AND at < ?) OR (end_at IS NULL AND type IN ('sleep', 'feed')))${typeClause}
+      WHERE family_id = ? AND baby_id = ? AND ((at >= ? AND at < ?) OR (end_at IS NULL AND type IN ('sleep', 'feed', 'walk')))${typeClause}
       ORDER BY at DESC LIMIT 5000`).all(familyId, babyId, from, to, ...(types ?? [])) as Parameters<Store['rowToEntry']>[0][];
     return rows.map((r) => this.rowToEntry(r));
   }
@@ -679,6 +698,33 @@ export class Store {
 
   deleteEntry(familyId: string, id: string): boolean {
     return Number(this.db.prepare('DELETE FROM entries WHERE id = ? AND family_id = ?').run(id, familyId).changes) > 0;
+  }
+
+  // ======================= repeating care =======================
+  plans(familyId: string, babyId: string): Plan[] {
+    const rows = this.db.prepare('SELECT id, baby_id, data, created_at FROM plans WHERE family_id = ? AND baby_id = ? ORDER BY created_at')
+      .all(familyId, babyId) as { id: string; baby_id: string; data: string; created_at: number }[];
+    return rows.map((r) => ({ id: r.id, babyId: r.baby_id, createdAt: r.created_at, data: this.vault.open<PlanData>(`plan:${r.id}`, r.data) }));
+  }
+
+  plan(familyId: string, id: string): Plan | undefined {
+    const r = this.db.prepare('SELECT id, baby_id, data, created_at FROM plans WHERE id = ? AND family_id = ?')
+      .get(id, familyId) as { id: string; baby_id: string; data: string; created_at: number } | undefined;
+    return r ? { id: r.id, babyId: r.baby_id, createdAt: r.created_at, data: this.vault.open<PlanData>(`plan:${r.id}`, r.data) } : undefined;
+  }
+
+  countPlans(babyId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM plans WHERE baby_id = ?').get(babyId) as { n: number }).n;
+  }
+
+  savePlan(familyId: string, p: Plan, isNew: boolean): void {
+    const data = this.vault.seal(`plan:${p.id}`, p.data);
+    if (isNew) this.db.prepare('INSERT INTO plans (id, family_id, baby_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(p.id, familyId, p.babyId, data, p.createdAt);
+    else this.db.prepare('UPDATE plans SET data = ? WHERE id = ? AND family_id = ?').run(data, p.id, familyId);
+  }
+
+  deletePlan(familyId: string, id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM plans WHERE id = ? AND family_id = ?').run(id, familyId).changes) > 0;
   }
 
   // ======================= AI insights =======================
