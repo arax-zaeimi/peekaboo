@@ -7,7 +7,7 @@ import { dayKey, parseDate, type Entry } from './care.js';
 export const SPECIES = ['dog', 'cat', 'other'] as const;
 export type Species = (typeof SPECIES)[number];
 
-export interface Contact { name: string; phone: string }
+export interface Contact { name: string; phone?: string }
 
 /** What is kept about a pet besides the name, birthday and sex a baby has too. */
 export interface PetInfo {

@@ -31,6 +31,9 @@ describe('pets', () => {
     expect((await parent.req('POST', '/api/babies', { profile: { ...DOG, kind: 'baby' } })).status).toBe(400);
     expect((await parent.req('POST', '/api/babies', { profile: { ...DOG, pet: { species: 'dog', vet: { name: '<b>x</b>', phone: '555-0100' } } } })).status).toBe(400);
     expect((await parent.req('POST', '/api/babies', { profile: { ...DOG, pet: { species: 'dog', vet: { name: 'Vet', phone: 'call me' } } } })).status).toBe(400);
+    // A vet may be listed without a phone number, but not without a name.
+    expect((await parent.req('POST', '/api/babies', { profile: { ...DOG, pet: { species: 'dog', vet: { name: 'Contoso Vet' } } } })).status).toBe(200);
+    expect((await parent.req('POST', '/api/babies', { profile: { ...DOG, pet: { species: 'dog', vet: { phone: '555-0100' } } } })).status).toBe(400);
     // A baby cannot be turned into a pet by editing.
     const ava = (await parent.req('GET', '/api/babies')).data.babies[0];
     expect((await parent.req('POST', '/api/babies/update', { id: ava.id, profile: { ...DOG } })).status).toBe(400);

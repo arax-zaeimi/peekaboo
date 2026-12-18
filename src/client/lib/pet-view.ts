@@ -1,7 +1,7 @@
 // What the pet screens show, worked out from the records: today's snapshot, the totals tiles, the
 // week chart, the wording of the early warnings and of repeating care, and the sitter card.
 // Shared by the web and phone apps, which only draw it.
-import { ageOf, isTimed, type Baby, type DaySummary, type Entry, type EntryType, type Totals } from '../../shared/care.js';
+import { ageOf, isTimed, type Baby, type DaySummary, type Entry, type EntryData, type EntryType, type Totals } from '../../shared/care.js';
 import type { Due, Flag, Plan, PlanData, ShotStatus, Species } from '../../shared/pets.js';
 import type { Messages } from '../i18n/en.js';
 import { shortDate, timeOfDay, type Lang } from '../i18n/format.js';
@@ -109,6 +109,12 @@ export function flagText(f: Flag, t: Messages, species: Species, digits: Digits)
 }
 
 // ---------- repeating care ----------
+/** The record that marks a plan as done now: a dose given, or a task finished. */
+export function doneEntryFor(plan: Plan): EntryData {
+  const p = plan.data;
+  return p.kind === 'task' ? { type: 'groom', task: p.task ?? 'other', plan: plan.id } : { type: 'med', name: p.name, dose: p.dose, plan: plan.id };
+}
+
 /** "Every day at 08:00, 20:00", "Every 2 weeks · until 30 Jun". */
 export function planLine(p: PlanData, t: Messages, lang: Lang, digits: Digits): string {
   const L = t.hub.pets.plans;
@@ -173,8 +179,8 @@ export function sitterCard(c: CardInput, t: Messages, lang: Lang, digits: Digits
   ]);
 
   add(C.vets, [
-    info?.vet && `${info.vet.name}: ${info.vet.phone}`,
-    info?.emergencyVet && `${C.emergency} ${info.emergencyVet.name}: ${info.emergencyVet.phone}`,
+    info?.vet && [info.vet.name, info.vet.phone].filter(Boolean).join(': '),
+    info?.emergencyVet && `${C.emergency} ${[info.emergencyVet.name, info.emergencyVet.phone].filter(Boolean).join(': ')}`,
     C.poison,
   ]);
 

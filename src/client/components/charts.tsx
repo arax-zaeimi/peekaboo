@@ -1,7 +1,7 @@
-// Two small SVG charts: a 7-day column chart and the WHO growth chart.
+// Small SVG charts: a column chart for the last days, the WHO growth chart and a pet's weight over time.
 // Thin marks, recessive axes, hover and keyboard tooltips, and a table for screen readers.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { bandPath, columnLayout, columnPath, growthScale, linePath, type Column, type Curve, type GrowthPoint } from '@/lib/chart-math';
+import { bandPath, columnLayout, columnPath, growthScale, linePath, timePath, timeScale, type Column, type Curve, type GrowthPoint, type TimePoint } from '@/lib/chart-math';
 import { cn } from '@/lib/utils';
 
 export type { Column, Curve, GrowthPoint };
@@ -142,6 +142,48 @@ export function GrowthChart({ curves, points, unit, maxMonths, title, ageLabel, 
       <table className="sr-only">
         <caption>{title}</caption>
         <tbody>{points.map((p, i) => <tr key={i}><th scope="row">{ageLabel(p.months)}</th><td>{p.tip}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+/** A pet's weight over time: one line and its weigh-ins, with the date axis ending today. */
+export function WeightChart({ points, unit, title, dateLabel, now, height = 220 }: {
+  points: TimePoint[]; unit: string; title: string; dateLabel: (at: number) => string; now: number; height?: number;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const sc = timeScale(points, now, width, height);
+  const { left, top, plotW, x, y, yTicks, xTicks } = sc;
+  return (
+    <div ref={ref} className="relative w-full" onPointerLeave={() => setHover(null)}>
+      {width > 0 && points.length > 0 && (
+        <svg width={width} height={height} role="img" aria-label={title} className="block overflow-visible">
+          {yTicks.map((v) => (
+            <g key={v}>
+              <line x1={left} x2={left + plotW} y1={y(v)} y2={y(v)} className="stroke-border" strokeWidth={1} />
+              <text x={left - 6} y={y(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground tnum text-[10px]">{v}</text>
+            </g>
+          ))}
+          {xTicks.map((at, i) => (
+            <text key={i} x={x(at)} y={height - 8} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'} className="fill-muted-foreground tnum text-[10px]">{dateLabel(at)}</text>
+          ))}
+          {points.length > 1 && <path d={timePath(points, sc)} fill="none" className="stroke-growth" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+          {points.map((p, i) => (
+            <g key={i}>
+              <circle cx={x(p.at)} cy={y(p.value)} r={hover === i ? 6 : 4.5} className="fill-growth stroke-card" strokeWidth={2} />
+              <circle cx={x(p.at)} cy={y(p.value)} r={14} fill="transparent" tabIndex={0} aria-label={p.tip} className="outline-none"
+                onPointerEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} />
+            </g>
+          ))}
+          <text x={left} y={top - 2} className="fill-muted-foreground text-[10px]">{unit}</text>
+        </svg>
+      )}
+      {hover !== null && points[hover] && <Tip x={x(points[hover]!.at)} y={y(points[hover]!.value)} width={width}>{points[hover]!.tip}</Tip>}
+      <table className="sr-only">
+        <caption>{title}</caption>
+        <tbody>{points.map((p, i) => <tr key={i}><th scope="row">{dateLabel(p.at)}</th><td>{p.tip}</td></tr>)}</tbody>
       </table>
     </div>
   );

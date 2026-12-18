@@ -35,7 +35,7 @@ export function toLocalInput(ts: number): string {
 }
 function fromLocalInput(v: string): number { return new Date(v).getTime(); }
 
-function TimeField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
+export function TimeField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
   const t = useT();
   const set = (ms: number) => onChange(Date.now() - ms);
   return (
@@ -85,7 +85,13 @@ export function LogPicker({ open, onOpenChange, onPick }: { open: boolean; onOpe
 }
 
 // ---------- one sheet per type ----------
-export interface SheetTarget { type: EntryType; entry?: Entry; preset?: Partial<EntryData> }
+export interface SheetTarget {
+  type: EntryType;
+  entry?: Entry;
+  preset?: Partial<EntryData>;
+  /** The repeating care a dose or task is being logged for. */
+  plan?: string;
+}
 
 /** Logs a new record or edits one. Sleep and breastfeeding can start as a running timer. */
 export function LogSheet({ baby, target, onClose }: { baby: Baby; target: SheetTarget | null; onClose: () => void }) {

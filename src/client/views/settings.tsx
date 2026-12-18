@@ -5,7 +5,7 @@ import {
   ShieldCheckIcon, SmartphoneIcon, SparklesIcon, TabletIcon, Trash2Icon, UserIcon, UserPlusIcon, UsersIcon,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ageOf, type Baby } from '../../shared/care';
+import { ageOf, isPet, type Baby } from '../../shared/care';
 import type { AccountInfo, FamilySettings, GuestMinutes, ServerFeatures, SessionDays } from '../../shared/protocol';
 import { CodeInput, Confirm, Field, PageTitle, PasswordInput, SectionTitle, Segmented } from '@/components/kit';
 import { LanguageSwitch } from '@/components/language';
@@ -23,7 +23,8 @@ import { errorText } from '@/lib/device';
 import { forgetDevice, type FamilyDevice } from '@/lib/identity';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
-import { BabyForm, RecoveryCodeBox } from './auth';
+import { RecoveryCodeBox } from './auth';
+import { MemberForm } from './member-form';
 import { InsightOffer } from './insights';
 
 export function Settings({ s, page, features }: { s: Session; page: string; features: ServerFeatures }) {
@@ -531,7 +532,9 @@ function BabiesPage() {
               <BabyAvatar baby={b} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{b.name}</span>
-                <span className="text-muted-foreground text-sm">{t.age(ageOf(b.birthDate).months)} · {shortDate(new Date(b.birthDate + 'T12:00'))}</span>
+                <span className="text-muted-foreground text-sm">
+                  {isPet(b) ? `${t.hub.pets.species[b.pet?.species ?? 'other']}${b.pet?.breed ? ` · ${b.pet.breed}` : ''} · ` : ''}{t.age(ageOf(b.birthDate).months)} · {shortDate(new Date(b.birthDate + 'T12:00'))}
+                </span>
               </span>
               <PencilIcon className="text-muted-foreground size-4" />
             </button>
@@ -541,7 +544,7 @@ function BabiesPage() {
       <Dialog open={!!editing} onOpenChange={(o) => { if (!o) setEditing(null); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{editing === 'new' ? t.hub.settings.addBaby : editing?.name}</DialogTitle><DialogDescription className="sr-only">{t.hub.settings.babies}</DialogDescription></DialogHeader>
-          {editing && <BabyForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} submitLabel={t.common.save} onSubmit={save} />}
+          {editing && <MemberForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} submitLabel={t.common.save} onSubmit={save} />}
           {editing && editing !== 'new' && (babies?.length ?? 0) > 1 && (
             <Confirm title={t.hub.settings.deleteBabyTitle(editing.name)} body={t.hub.settings.deleteBabyBody} action={t.hub.settings.deleteBaby} onConfirm={() => remove(editing)}>
               <Button variant="ghost" className="text-destructive"><Trash2Icon /> {t.hub.settings.deleteBaby}</Button>
@@ -557,7 +560,8 @@ const AVATAR = ['bg-feed', 'bg-sleep', 'bg-diaper', 'bg-growth', 'bg-pump', 'bg-
 export function BabyAvatar({ baby, className }: { baby: Baby; className?: string }) {
   let h = 0;
   for (const c of baby.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return <span className={cn('grid size-10 shrink-0 place-items-center rounded-full font-bold text-white', AVATAR[h % AVATAR.length], className)}>{baby.name.slice(0, 1).toUpperCase()}</span>;
+  const mark = isPet(baby) ? { dog: '🐶', cat: '🐱', other: '🐾' }[baby.pet?.species ?? 'other'] : baby.name.slice(0, 1).toUpperCase();
+  return <span className={cn('grid size-10 shrink-0 place-items-center rounded-full font-bold text-white', AVATAR[h % AVATAR.length], className)}>{mark}</span>;
 }
 
 // ---------- smart insights ----------

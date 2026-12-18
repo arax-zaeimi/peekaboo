@@ -41,6 +41,7 @@ export const petsEn = {
     add: 'Add pet',
     firstTitle: 'Tell us about your pet',
     firstSub: 'You can add a baby too, any time.',
+    chooseSub: 'You can add more later.',
   },
 
   nav: { growth: 'Weight', health: 'Health', reports: 'Reports', switch: 'Switch baby or pet', add: 'Add a baby or pet' },
@@ -95,12 +96,13 @@ export const petsEn = {
 
   log: {
     mealKind: 'What was it?', meal: 'Meal', treat: 'Treat', ate: 'How much was eaten?', food: 'Food (optional)', foodPlaceholder: 'Kibble, chicken, wet food',
-    grams: 'Amount in grams (optional)', waterAmount: 'How much water?', pee: 'Pee', poop: 'Poop', stool: 'What was the stool like?',
+    grams: 'Amount (optional)', waterAmount: 'How much water?', pee: 'Pee', poop: 'Poop', stool: 'What was the stool like?',
     signs: 'What did you notice?', severity: 'How bad is it?', kg: 'Weight', bcs: 'Body condition score, 1 to 9 (optional)',
     bcsHelp: 'About 4 or 5 is ideal. Your vet can show you how to score.', shotWhich: 'Which shot?', dueAgain: 'Next one due (optional)',
     dueAgainHelp: 'Your vet tells you when.', reason: 'Reason for the visit', reasonPlaceholder: 'Yearly check, limping, shots', vetName: 'Vet or clinic (optional)',
     cost: 'Cost (optional)', followUp: 'Follow-up on (optional)', task: 'What was done?', tempHelp: 'Normal for dogs and cats is about 38.3 to 39.2 °C.',
     startWalk: 'Start walk', endWalk: 'End walk',
+    emptyToday: 'Nothing logged yet today. Tap a button above to log a meal, a walk or a bathroom visit.',
   },
 
   today: {
@@ -196,7 +198,7 @@ export const petsEn = {
   weight: {
     title: 'Weight', add: 'Add a weigh-in', empty: 'No weigh-ins yet. Weigh at home: step on a scale with your pet, then without, and subtract.',
     latest: 'Latest', change: (pct: number, days: number) => `${pct > 0 ? '+' : ''}${pct}% over about ${days} days`,
-    score: (k: number) => `Body score ${k} of 9`, scoreNote: 'About 4 or 5 is ideal for most pets.',
+    scoreLabel: 'Body condition', scoreNote: 'About 4 or 5 is ideal for most pets.',
     chart: 'Weight over time', history: 'History', young: 'A growing pet gains weight. Changes matter most for an adult.',
   },
 

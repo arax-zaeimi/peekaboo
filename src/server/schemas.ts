@@ -83,7 +83,7 @@ const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
 /** Free text typed by a person: no markup or control characters, one length limit per field. */
 const Text = (max: number) => z.string().trim().max(max).regex(/^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f]*$/);
 const Phone = z.string().trim().min(3).max(30).regex(/^[0-9+()\-.\s]+$/);
-const ContactInfo = z.object({ name: Text(60), phone: Phone }).strict();
+const ContactInfo = z.object({ name: Text(60).min(1), phone: Phone.optional() }).strict();
 
 export const PetInfo = z.object({
   species: z.enum(SPECIES),
