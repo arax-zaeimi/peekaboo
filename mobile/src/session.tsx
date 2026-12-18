@@ -5,6 +5,7 @@ import { api } from '../../src/client/lib/api';
 import { forgetDevice, loadIdentity } from '../../src/client/lib/identity';
 import { Session } from '../../src/client/lib/session';
 import { sessionEnded } from './auth';
+import { moving } from './moving';
 import { errorText, useT } from './i18n';
 import { Button, ErrorText, Loading, Screen } from './ui';
 
@@ -27,9 +28,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!identity || identity.id !== me.device.id) { await sessionEnded(); return; }
       const s = await Session.create(identity, me);
       if (dead) { s.close(); return; }
-      s.onSignedOut = () => void sessionEnded();
+      s.onSignedOut = () => { if (!moving.now) void sessionEnded(); };
       // Removed by another parent: forget the keys too, so nothing of the family stays on this phone.
-      s.onRemoved = () => void forgetDevice().then(sessionEnded);
+      s.onRemoved = () => { if (!moving.now) void forgetDevice().then(sessionEnded); };
       opened = s;
       setSession(s);
     })().catch((e) => { if (!dead) setError(errorText(e, t)); });

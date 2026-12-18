@@ -268,6 +268,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
 
   if (!baby || !info) return null;
   const live = state === 'live';
+  // A phone app as the baby screen only watches: no scenes or sounds, movement reading or night view.
+  const basic = !!st?.basic;
   const also = (st?.watching ?? []).filter((id) => id !== s.identity.id).map(nameOf);
   const shownBy = st?.showingParentId && st.showingParentId !== s.identity.id ? nameOf(st.showingParentId) : '';
   const stageId = st?.stage;
@@ -334,7 +336,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                   icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera}
                 />
               )}
-              <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
+              {!basic && <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />}
               {may('screen') && (
                 <Tool on={light > 0} disabled={!live} onClick={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} icon={<LampIcon />} label={t.watch.tools.light} />
               )}
@@ -368,7 +370,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
           <Card className="gap-3 py-4">
             <CardContent className="grid gap-3">
               <Meter label={t.watch.sound} value={st?.sound} mark={th.sound} className="bg-primary" />
-              <Meter label={t.watch.movement} value={st?.motion} mark={th.motion} className="bg-accent-foreground" />
+              {!basic && <Meter label={t.watch.movement} value={st?.motion} mark={th.motion} className="bg-accent-foreground" />}
               <canvas ref={spark} className="h-16 w-full" aria-label={t.watch.sparkAria} />
             </CardContent>
           </Card>
@@ -380,23 +382,24 @@ export function Watch({ session: s, babyId, approvals, guest }: {
             <CardHeader><CardTitle>{t.watch.screen}</CardTitle></CardHeader>
             <CardContent className="grid gap-5">
               <ToggleGroup type="single" value={st?.mode ?? ''} onValueChange={(v) => v && send({ type: 'mode', mode: v as Mode })} aria-label={t.baby.modeAria} disabled={!st}>
-                <ToggleGroupItem value="play"><PlayIcon /> {t.modes.play}</ToggleGroupItem>
+                {!basic && <ToggleGroupItem value="play"><PlayIcon /> {t.modes.play}</ToggleGroupItem>}
                 <ToggleGroupItem value="rest"><SunMediumIcon /> {t.modes.rest}</ToggleGroupItem>
                 <ToggleGroupItem value="sleep"><MoonIcon /> {t.modes.sleep}</ToggleGroupItem>
               </ToggleGroup>
               <p className="text-muted-foreground -mt-2 text-sm">
                 {!st ? t.watch.waiting
+                  : basic ? `${st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote} ${t.hub.phoneBaby.scenesNote}`
                   : st.mode === 'play' ? (st.left == null ? t.watch.playing : t.watch.playingLeft(clock(st.left)))
                     : st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote}
                 {st?.battery && t.watch.battery(st.battery.level, st.battery.charging)}
               </p>
-              {st && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
+              {st && !basic && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
                 <Button variant="outline" size="sm" className="-mt-2 justify-self-start" onClick={() => send({ type: 'extend' })}>{t.watch.tenMore}</Button>
               )}
-              {!guest && (
+              {!guest && !basic && (
                 <AgeSetting months={months} disabled={!st} onSave={(m) => { setAge(m); send({ type: 'age', months: m }); setTimeout(() => setAge(null), 1500); }} />
               )}
-              <div className="grid gap-2">
+              {!basic && <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold">{t.watch.scenes} <span className="text-muted-foreground text-sm font-medium">{t.watch.scenesFor(sceneList.length, (stageId && t.stages[stageId]?.label) || t.watch.thisAge)}</span></h3>
                   <label className="flex items-center gap-2 text-sm font-bold">
@@ -409,8 +412,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                   ))}
                 </div>
                 <p className="text-muted-foreground text-xs">{t.watch.autoNote}</p>
-              </div>
-              <div className="grid gap-2">
+              </div>}
+              {!basic && <div className="grid gap-2">
                 <h3 className="flex items-center gap-2 font-extrabold"><MusicIcon className="size-4" /> {t.watch.soundsTitle}</h3>
                 <div className="flex flex-wrap gap-2">
                   {AMBIENT.map((k) => (
@@ -419,7 +422,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 </div>
                 <Label className="mt-2">{t.watch.volume}</Label>
                 <Slider min={0} max={1} step={0.05} value={[st?.volume ?? 0.5]} disabled={!st} onValueChange={(v) => send({ type: 'volume', value: v[0]! })} aria-label={t.watch.volume} />
-              </div>
+              </div>}
             </CardContent>
           </Card>}
 
@@ -437,10 +440,10 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 <Label className="block"><Rich text={t.watch.soundLevel(th.sound)} /></Label>
                 <Slider min={20} max={95} step={5} value={[th.sound]} onValueChange={(v) => setTh({ ...th, sound: v[0]! })} aria-label={t.watch.soundAria} />
               </div>
-              <div className="grid gap-2">
+              {!basic && <div className="grid gap-2">
                 <Label className="block"><Rich text={t.watch.motionLevel(th.motion)} /></Label>
                 <Slider min={5} max={80} step={5} value={[th.motion]} onValueChange={(v) => setTh({ ...th, motion: v[0]! })} aria-label={t.watch.motionAria} />
-              </div>
+              </div>}
               <ol className="grid max-h-72 gap-2 overflow-y-auto">
                 {log.length === 0 && <li className="text-muted-foreground text-sm">{t.watch.noAlerts}</li>}
                 {log.map((e, i) => { const a = { title: t.watch.alert[`${e.kind}Title`], body: t.watch.alert[`${e.kind}Body`] }; return (

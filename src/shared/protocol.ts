@@ -195,6 +195,11 @@ export interface BabyStatus {
   night?: boolean;
   /** Night light level, 0 when off. */
   light?: number;
+  /**
+   * This baby screen only watches: no scenes, sounds, movement reading, photos or night view
+   * (a phone app as the baby screen). Watching screens leave those controls out.
+   */
+  basic?: boolean;
 }
 
 // ---------- age stages ----------
