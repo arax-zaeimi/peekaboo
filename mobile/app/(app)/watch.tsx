@@ -107,6 +107,8 @@ export default function Watch() {
 
   const live = state === 'live';
   const months = age ?? st?.months ?? 2;
+  // A phone as the baby screen only watches: no scenes or sounds, movement, photos or night view.
+  const basic = !!st?.basic;
   const nameOf = (other: string) => session.device(other)?.name ?? t.watch.someone;
   const also = (st?.watching ?? []).filter((other) => other !== session.identity.id).map(nameOf);
   const shownBy = st?.showingParentId && st.showingParentId !== session.identity.id ? nameOf(st.showingParentId) : '';
@@ -142,8 +144,8 @@ export default function Watch() {
         {(st?.cameras ?? 0) > 1 ? (
           <Chip title={t.watch.tools.switchCamera} disabled={!live} onPress={() => send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} />
         ) : null}
-        <Chip title={snapping ? '…' : t.watch.tools.photo} disabled={!live || snapping} onPress={() => void takePhoto()} />
-        <Chip title={t.watch.tools.night} on={!!st?.night} disabled={!live} onPress={() => send({ type: 'night', on: !st?.night })} />
+        {basic ? null : <Chip title={snapping ? '…' : t.watch.tools.photo} disabled={!live || snapping} onPress={() => void takePhoto()} />}
+        {basic ? null : <Chip title={t.watch.tools.night} on={!!st?.night} disabled={!live} onPress={() => send({ type: 'night', on: !st?.night })} />}
         <Chip title={t.watch.tools.light} on={light > 0} disabled={!live} onPress={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} />
       </ScrollView>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -170,25 +172,27 @@ export default function Watch() {
 
       <Card>
         <Meter label={t.watch.sound} value={st?.sound} mark={th.sound} color={colors.primary} shown={st ? f.digits(st.sound) : '–'} />
-        <Meter label={t.watch.movement} value={st?.motion} mark={th.motion} color="#2bb3a3" shown={st ? f.digits(st.motion) : '–'} />
+        {basic ? null : <Meter label={t.watch.movement} value={st?.motion} mark={th.motion} color="#2bb3a3" shown={st ? f.digits(st.motion) : '–'} />}
       </Card>
 
       <Card title={t.watch.screen}>
         <View style={styles.row}>
-          {(['play', 'rest', 'sleep'] as Mode[]).map((m) => (
+          {((basic ? ['rest', 'sleep'] : ['play', 'rest', 'sleep']) as Mode[]).map((m) => (
             <Chip key={m} title={t.modes[m]} on={st?.mode === m} disabled={!st} onPress={() => send({ type: 'mode', mode: m })} />
           ))}
         </View>
         <Text style={styles.note}>
           {!st ? t.watch.waiting
+            : basic ? `${st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote} ${t.hub.phoneBaby.scenesNote}`
             : st.mode === 'play' ? (st.left == null ? t.watch.playing : t.watch.playingLeft(f.clock(st.left)))
               : st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote}
           {st?.battery ? t.watch.battery(st.battery.level, st.battery.charging) : ''}
         </Text>
-        {st && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) ? (
+        {st && !basic && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) ? (
           <Button title={t.watch.tenMore} variant="outline" onPress={() => send({ type: 'extend' })} />
         ) : null}
 
+        {basic ? null : <>
         <Text style={styles.label}>{t.babySetup.ageTitle}</Text>
         <Stepper value={months} shown={t.age(months)} min={0} max={36} step={1} disabled={!st} label={t.babySetup.ageAria} onChange={(m) => { setAge(m); send({ type: 'age', months: m }); setTimeout(() => setAge(null), 1500); }} />
 
@@ -200,13 +204,16 @@ export default function Watch() {
         </View>
         <Text style={styles.label}>{t.watch.volume}</Text>
         <Stepper value={st?.volume ?? 0.5} shown={f.digits(`${Math.round((st?.volume ?? 0.5) * 100)}%`)} min={0} max={1} step={0.1} disabled={!st} label={t.watch.volume} onChange={(value) => send({ type: 'volume', value })} />
+        </>}
       </Card>
 
       <Card title={t.watch.alerts}>
         <Text style={styles.label}>{t.watch.soundAria}</Text>
         <Stepper value={th.sound} shown={f.digits(th.sound)} min={20} max={95} step={5} label={t.watch.soundAria} onChange={(sound) => changeTh({ ...th, sound })} />
+        {basic ? null : <>
         <Text style={styles.label}>{t.watch.motionAria}</Text>
         <Stepper value={th.motion} shown={f.digits(th.motion)} min={5} max={80} step={5} label={t.watch.motionAria} onChange={(motion) => changeTh({ ...th, motion })} />
+        </>}
         {log.length === 0 ? <Text style={styles.note}>{t.watch.noAlerts}</Text> : null}
         {log.map((e, i) => (
           <View key={i} style={[styles.logRow, e.urgent && styles.logUrgent]}>

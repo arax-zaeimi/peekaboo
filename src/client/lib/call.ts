@@ -7,6 +7,7 @@
 // read, alter or redirect the call.
 import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
 import { guestMaySend, type BabyCommand, type BabyMessage, type BabyStatus, type GuestPermission, type PhotoChunk, type Role, type SignalData } from '../../shared/protocol.js';
+import { soundPercent } from './levels.js';
 import { platform } from './platform.js';
 import type { Signaling } from './signaling.js';
 import { openWithSpeaker } from './speaker.js';
@@ -453,6 +454,20 @@ export class BabyHost {
     for (let i = 0; i < n; i++) {
       if (!this.sendTo(session, { type: 'photo', id, i, n, data: b64u(bytes.subarray(i * size, (i + 1) * size)) })) return;
     }
+  }
+
+  /**
+   * How loud this device's own microphone is right now (0 to 100), read from a live call. For
+   * screens that cannot listen to the microphone themselves. Null when no parent is connected.
+   */
+  async soundLevel(): Promise<number | null> {
+    const live = [...this.sessions.values()].find((s) => s.pc.connectionState === 'connected');
+    if (!live) return null;
+    let level: number | null = null;
+    (await live.pc.getStats()).forEach((r: { type?: string; kind?: string; audioLevel?: number }) => {
+      if (r.type === 'media-source' && r.kind === 'audio' && typeof r.audioLevel === 'number') level = r.audioLevel;
+    });
+    return level === null ? null : soundPercent(level);
   }
 
   /** Puts a new camera track on every call, without reconnecting (front and back camera). */

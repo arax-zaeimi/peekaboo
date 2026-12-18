@@ -3,15 +3,22 @@ import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import type { BabyProfile } from '../../src/shared/care';
 import { api, ApiError } from '../../src/client/lib/api';
+import { createFamily } from '../../src/client/lib/identity';
 import { completeSignIn } from '../../src/client/lib/sign-in';
 import type { Messages } from '../../src/client/i18n/en';
 import { dropToken, loadToken } from './tokens';
 
 /** `offline`: signed in before, but the server can't be reached right now. */
 type Status = 'loading' | 'out' | 'in' | 'offline';
-interface State { status: Status; /** Shown once after sign-up or recovery, before the next step. */ recoveryCode: string | null }
+interface State {
+  status: Status;
+  /** A phone is either a parent's (signed in with an account) or a baby screen (no account). */
+  role: 'parent' | 'baby';
+  /** Shown once after sign-up or recovery, before the next step. */
+  recoveryCode: string | null;
+}
 
-let state: State = { status: 'loading', recoveryCode: null };
+let state: State = { status: 'loading', role: 'parent', recoveryCode: null };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<State>): void {
@@ -27,8 +34,8 @@ export async function start(): Promise<void> {
   set({ status: 'loading' });
   if (!(await loadToken())) { set({ status: 'out' }); return; }
   try {
-    await api.me();
-    set({ status: 'in' });
+    const me = await api.me();
+    set({ status: 'in', role: me.device.role === 'baby' ? 'baby' : 'parent' });
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { await dropToken(); set({ status: 'out' }); }
     else set({ status: 'offline' });
@@ -64,8 +71,14 @@ export async function nextStep(t: Messages): Promise<'two-step' | 'baby' | 'done
   return 'done';
 }
 
+/** Makes this phone a baby screen in a family of its own. Parents join it by scanning its code. */
+export async function becomeBabyScreen(name: string): Promise<void> {
+  await createFamily(name, 'baby');
+  set({ status: 'in', role: 'baby' });
+}
+
 /** Gives this phone its device token. `baby` is needed only when the account has no family yet. */
 export async function finish(t: Messages, baby?: BabyProfile): Promise<void> {
   await completeSignIn(deviceName(t), baby);
-  set({ status: 'in' });
+  set({ status: 'in', role: 'parent' });
 }

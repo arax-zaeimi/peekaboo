@@ -10,7 +10,7 @@ import { Button, Loading, Screen } from '../src/ui';
 
 export default function RootLayout() {
   const t = useT();
-  const { status } = useAuth();
+  const { status, role } = useAuth();
   useEffect(() => { void start(); }, []);
 
   return (
@@ -26,7 +26,8 @@ export default function RootLayout() {
         </Screen>
       ) : (
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={status === 'in'}><Stack.Screen name="(app)" /></Stack.Protected>
+          <Stack.Protected guard={status === 'in' && role === 'parent'}><Stack.Screen name="(app)" /></Stack.Protected>
+          <Stack.Protected guard={status === 'in' && role === 'baby'}><Stack.Screen name="(baby)" /></Stack.Protected>
           <Stack.Protected guard={status === 'out'}><Stack.Screen name="(auth)" /></Stack.Protected>
         </Stack>
       )}

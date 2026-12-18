@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useT } from '../../src/i18n';
-import { Button, colors, Screen } from '../../src/ui';
+import { Button, colors, LinkButton, Screen } from '../../src/ui';
 
 export default function Welcome() {
   const t = useT();
@@ -20,6 +20,7 @@ export default function Welcome() {
       <View style={{ gap: 12 }}>
         <Button title={a.createAccount} onPress={() => router.push('/sign-up')} />
         <Button title={a.signIn} variant="outline" onPress={() => router.push('/sign-in')} />
+        <LinkButton title={t.hub.phoneBaby.link} onPress={() => router.push('/baby-screen')} />
       </View>
       <Text style={styles.privacy}>{a.privacy}</Text>
     </Screen>

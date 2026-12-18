@@ -4,6 +4,7 @@ import { stageFor, type BabyCommand, type BabyStatus, type Mode } from '../../sh
 import { BabyHost } from '../lib/call.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
 import { lightColor, nextLight } from '../lib/light.js';
+import { soundPercent } from '../lib/levels.js';
 import { prefs } from '../lib/prefs.js';
 import { micConstraints, openWithSpeaker, preferSpeaker } from '../lib/speaker.js';
 import type { Session } from '../lib/session.js';
@@ -417,8 +418,7 @@ export class BabyEngine {
         this.analyser!.getFloatTimeDomainData(buf);
         let sum = 0;
         for (const v of buf) sum += v * v;
-        const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-8);
-        this.soundPeak = Math.max(this.soundPeak, Math.max(0, Math.min(100, ((db + 60) / 50) * 100)));
+        this.soundPeak = Math.max(this.soundPeak, soundPercent(Math.sqrt(sum / buf.length)));
       }, 100),
       window.setInterval(() => {
         const v = this.el.selfVideo;
