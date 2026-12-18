@@ -128,6 +128,12 @@ export default function Watch() {
           <View style={styles.overlay}>
             <Text style={styles.overlayText}>{state === 'connecting' ? t.watch.connectingSecurely : label}</Text>
             {state === 'not-started' ? <Text style={styles.overlayHint}>{t.watch.tapStart}</Text> : null}
+            {state === 'stopped' ? (
+              <>
+                <Text style={styles.overlayHint}>{t.watch.stoppedHint}</Text>
+                <Button title={t.watch.tools.startCamera} onPress={() => void call.current?.start()} />
+              </>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -145,6 +151,7 @@ export default function Watch() {
           <Chip title={t.watch.tools.switchCamera} disabled={!live} onPress={() => send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} />
         ) : null}
         {basic ? null : <Chip title={snapping ? '…' : t.watch.tools.photo} disabled={!live || snapping} onPress={() => void takePhoto()} />}
+        {basic ? <Chip title={t.watch.tools.stopCamera} disabled={!live} onPress={() => send({ type: 'stop' })} /> : null}
         {basic ? null : <Chip title={t.watch.tools.night} on={!!st?.night} disabled={!live} onPress={() => send({ type: 'night', on: !st?.night })} />}
         <Chip title={t.watch.tools.light} on={light > 0} disabled={!live} onPress={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} />
       </ScrollView>

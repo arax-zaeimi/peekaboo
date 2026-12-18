@@ -305,12 +305,14 @@ export const fa: Messages = {
       live: 'زنده',
       reconnecting: 'در حال اتصال دوباره…',
       'not-started': 'صفحهٔ کودک روشن نیست',
+      stopped: 'دوربین خاموش است',
       offline: 'صفحهٔ کودک خاموش است',
       security: 'هویت صفحهٔ کودک تأیید نشد',
     },
     home: 'خانه',
     connectingSecurely: 'در حال برقراری اتصال امن…',
     tapStart: 'روی صفحهٔ کودک، «روشن کردن» را بزنید.',
+    stoppedHint: 'از یک گوشی خاموش شده است. برای دیدن دوباره، روشنش کنید.',
     tapForSound: 'برای شنیدن صدا بزنید',
     canSeeYou: 'کودک شما را می‌بیند و صدایتان را می‌شنود',
     alsoWatching: (names) => `هم‌زمان در حال تماشا: ${names}`,
@@ -320,7 +322,7 @@ export const fa: Messages = {
     tools: {
       sound: 'صدا', muted: 'بی‌صدا', talk: 'صحبت', stopTalking: 'قطع صحبت',
       showMe: 'نمایش من', stopShowing: 'پایان نمایش', photo: 'عکس', fullScreen: 'تمام‌صفحه',
-      switchCamera: 'تعویض دوربین', night: 'دید در شب', light: 'چراغ خواب',
+      switchCamera: 'تعویض دوربین', night: 'دید در شب', light: 'چراغ خواب', stopCamera: 'خاموش کردن دوربین', startCamera: 'روشن کردن دوربین',
     },
     light: {
       title: 'چراغ خواب',

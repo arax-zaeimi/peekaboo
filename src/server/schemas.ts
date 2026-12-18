@@ -52,7 +52,7 @@ const Session = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
 export const SignalData = z.discriminatedUnion('k', [
   z.object({ k: z.enum(['offer', 'answer']), session: Session, sdp: z.string().max(32_000), ts: z.number().int(), sig: Sig }).strict(),
   z.object({ k: z.literal('ice'), session: Session, c: IceCandidate }).strict(),
-  z.object({ k: z.literal('busy'), session: Session, reason: z.enum(['not-started', 'declined']) }).strict(),
+  z.object({ k: z.literal('busy'), session: Session, reason: z.enum(['not-started', 'declined', 'stopped']) }).strict(),
   z.object({ k: z.literal('hangup'), session: Session }).strict(),
 ]);
 

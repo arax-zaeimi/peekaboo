@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["dev.zaeimi.peekaboo.keepalive.KeepAliveModule"]
+  }
+}

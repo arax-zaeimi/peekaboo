@@ -11,7 +11,8 @@ import {
 import { lightColor } from '../../../src/client/lib/light';
 import { platform } from '../../../src/client/lib/platform';
 import type { Session } from '../../../src/client/lib/session';
-import { PhoneBaby, type PhoneMode } from '../../src/baby-engine';
+import type { PhoneBaby, PhoneMode } from '../../src/baby-engine';
+import { arm, babyEngine, disarm, useBabyEngine } from '../../src/baby-runtime';
 import { sessionEnded, start as restartApp } from '../../src/auth';
 import { SERVER_HOST, SERVER_ORIGIN } from '../../src/config';
 import { errorText, Rich, useT } from '../../src/i18n';
@@ -24,18 +25,35 @@ import { Button, Card, colors, ErrorText, Heading, LinkButton, Loading, Screen, 
 const HOLD_MS = 1800;
 
 export default function BabyHome() {
+  const t = useT();
   const s = useSession();
-  const [running, setRunning] = useState<boolean | null>(null);
+  const engine = useBabyEngine();
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   useAutoApprove(s);
-  // A phone that restarts goes back to watching on its own.
-  useEffect(() => { void platform().kv.get<boolean>('running').then((v) => setRunning(!!v)); }, []);
-  const set = (on: boolean, err = '') => { setError(err); setRunning(on); void platform().kv.set('running', on); };
 
-  if (running === null) return <Loading />;
-  return running
-    ? <Running s={s} onStop={(err) => set(false, err)} />
-    : <StartPage s={s} error={error} onStart={() => set(true)} />;
+  const start = useCallback(async () => {
+    setError('');
+    try {
+      await arm(s, { title: t.hub.phoneBaby.keepTitle, text: t.hub.phoneBaby.keepText });
+      await platform().kv.set('running', true);
+    } catch (e) {
+      await platform().kv.set('running', false);
+      setError(t.hub.phoneBaby.cameraBlocked(errorText(e, t)));
+    }
+  }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A phone that restarts goes back to watching on its own. If the app was only closed, the baby
+  // screen is still running (see baby-runtime.ts) and this screen just shows it.
+  useEffect(() => {
+    void (async () => {
+      if (!babyEngine() && (await platform().kv.get<boolean>('running'))) await start();
+      setReady(true);
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!ready) return <Loading />;
+  return engine ? <Running s={s} engine={engine} /> : <StartPage s={s} error={error} onStart={() => void start()} />;
 }
 
 /** The baby screen approves parents who used one of its codes (they had to be in the room to scan it). */
@@ -70,6 +88,12 @@ function StartPage({ s, error, onStart }: { s: Session; error: string; onStart: 
   );
 }
 
+/** Turns the baby screen off, and remembers that, so the phone does not start it again on its own. */
+function turnOff(): void {
+  disarm();
+  void platform().kv.set('running', false);
+}
+
 function Disconnect({ s }: { s: Session }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -80,53 +104,36 @@ function Disconnect({ s }: { s: Session }) {
       const alone = s.devices.every((d) => d.id === s.identity.id);
       if (alone) await api.deleteFamily(); else await api.remove(s.identity.id);
     } catch { /* removed anyway below */ }
-    await platform().kv.set('running', false);
+    turnOff();
     await forgetDevice();
     await sessionEnded();
   };
   return <LinkButton title={busy ? t.common.connecting : t.baby.disconnect} danger onPress={() => void go()} />;
 }
 
-function Running({ s, onStop }: { s: Session; onStop: (error?: string) => void }) {
+function Running({ s, engine: e }: { s: Session; engine: PhoneBaby }) {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const engine = useRef<PhoneBaby | null>(null);
-  const [, bump] = useState(0);
-  const [attempt, again] = useState(0);
   const parents = s.devices.filter((d) => d.role === 'parent' && d.trusted);
   // With no parents yet, show the code straight away: that is how the first parent connects.
   const [panel, setPanel] = useState(() => parents.length === 0);
 
+  // Back from another app or a call: the phone may have taken the camera back, so check it.
   useEffect(() => {
-    const e = new PhoneBaby(s, () => bump((n) => n + 1));
-    engine.current = e;
-    bump((n) => n + 1); // the screen draws from the engine, which exists only now
-    let dead = false;
-    e.start().catch((err: Error) => {
-      if (!dead) { e.stop(); onStop(t.hub.phoneBaby.cameraBlocked(err.message)); }
-    });
-    return () => { dead = true; e.stop(); engine.current = null; };
-  }, [s, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Back from another app or a call: the phone may have taken the camera, so open it again.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && engine.current && !engine.current.healthy()) again((n) => n + 1);
-    });
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') e.recover(); });
     return () => sub.remove();
-  }, []);
+  }, [e]);
 
-  const e = engine.current;
-  const light = e?.light ?? 0;
-  const watching = (e?.watching.length ?? 0) > 0;
+  const light = e.light;
+  const watching = e.watching.length > 0;
   return (
     <View style={[styles.fill, { backgroundColor: light ? lightColor(light) : '#000' }]}>
       <StatusBar hidden />
-      {e?.shown ? <RTCView streamURL={(e.shown as unknown as { toURL(): string }).toURL()} objectFit="cover" style={StyleSheet.absoluteFill} /> : null}
-      {!e?.shown && !light && e?.mode === 'rest' ? <Moon /> : null}
+      {e.shown ? <RTCView streamURL={(e.shown as unknown as { toURL(): string }).toURL()} objectFit="cover" style={StyleSheet.absoluteFill} /> : null}
+      {!e.shown && !light && e.mode === 'rest' ? <Moon /> : null}
       {watching ? <View style={[styles.dot, { top: insets.top + 16 }]} accessibilityLabel={t.baby.watchingDot} /> : null}
       <HoldButton top={insets.top + 12} hint={parents.length === 0} onOpen={() => setPanel(true)} />
-      {panel && e ? <Panel s={s} engine={e} close={() => setPanel(false)} stop={() => onStop()} /> : null}
+      {panel ? <Panel s={s} engine={e} close={() => setPanel(false)} stop={turnOff} /> : null}
     </View>
   );
 }
@@ -203,7 +210,7 @@ function Panel({ s, engine, close, stop }: { s: Session; engine: PhoneBaby; clos
         const inv = await openInvite(adoptionCode(codeRef.current!.code)); // checks the family's keys with the code
         setJoining(inv.info.inviterName);
         moving.now = true;
-        engine.stop();
+        disarm(); // the old family is going away
         await api.deleteFamily(); // this screen was alone in its own family
         await joinFamily(inv, s.me.device.name);
         await platform().kv.set('running', true);

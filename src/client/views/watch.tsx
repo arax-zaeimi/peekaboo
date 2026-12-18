@@ -303,6 +303,12 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                   {state === 'connecting' || state === 'reconnecting' ? <Loader2Icon className="size-10 animate-spin opacity-80" /> : <VideoOffIcon className="size-10 opacity-70" />}
                   <p className="text-lg font-bold">{state === 'connecting' ? t.watch.connectingSecurely : t.watch.states[state]}</p>
                   {state === 'not-started' && <p className="text-sm opacity-80">{t.watch.tapStart}</p>}
+                  {state === 'stopped' && (
+                    <>
+                      <p className="text-sm opacity-80">{t.watch.stoppedHint}</p>
+                      <Button onClick={() => void call.current?.start()}><VideoIcon /> {t.watch.tools.startCamera}</Button>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -336,6 +342,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                   icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera}
                 />
               )}
+              {basic && <Tool disabled={!live} onClick={() => send({ type: 'stop' })} icon={<VideoOffIcon />} label={t.watch.tools.stopCamera} />}
               {!basic && <Tool on={night} onClick={() => { const on = !night; setNight(on); if (!guest) send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />}
               {may('screen') && (
                 <Tool on={light > 0} disabled={!live} onClick={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} icon={<LampIcon />} label={t.watch.tools.light} />
