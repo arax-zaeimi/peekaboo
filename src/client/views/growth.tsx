@@ -1,24 +1,21 @@
 // Growth: WHO percentile chart, measurements, milestones, an age guide, and smart insights.
 import { CheckIcon, PencilIcon, PlusIcon, RulerIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import {
-  ageOf, CHART_CURVES, GROWTH_MAX_MONTHS, percentile, valueAtZ, type Baby, type Entry, type GrowthMeasure,
-} from '../../shared/care';
+import { useState } from 'react';
+import { ageOf, GROWTH_MAX_MONTHS, percentile, type Baby, type Entry, type GrowthMeasure } from '../../shared/care';
 import { ageGuide, MILESTONES } from '../../shared/care-content';
 import type { ServerFeatures } from '../../shared/protocol';
-import { GrowthChart, type Curve } from '@/components/charts';
+import { GrowthChart } from '@/components/charts';
 import { Empty, PageTitle, SectionTitle, Segmented, TypeIcon } from '@/components/kit';
 import { toast } from '@/components/toaster';
 import { Button } from '@/components/ui/button';
 import { digits, shortDate, useLang, useT } from '@/i18n';
 import { deleteEntry, useEntries, useSaveEntry } from '@/lib/care-store';
+import { growthSeries } from '@/lib/growth-series';
 import { errorText } from '@/lib/device';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { AskBox, InsightCard } from './insights';
 import { describe, type SheetTarget } from './log';
-
-const FIELD: Record<GrowthMeasure, 'weightKg' | 'lengthCm' | 'headCm'> = { weight: 'weightKg', length: 'lengthCm', head: 'headCm' };
 
 export function Growth({ s, baby, features, open }: { s: Session; baby: Baby; features: ServerFeatures; open: (t: SheetTarget) => void }) {
   const t = useT();
@@ -29,28 +26,8 @@ export function Growth({ s, baby, features, open }: { s: Session; baby: Baby; fe
   const growth = (entries ?? []).filter((e) => e.data.type === 'growth').sort((a, b) => a.at - b.at);
   const done = new Map((entries ?? []).filter((e) => e.data.type === 'milestone').map((e) => [(e.data as { key: string }).key, e]));
 
-  const monthsAt = (ts: number) => ageOf(baby.birthDate, ts).exactMonths;
-  const field = FIELD[measure];
-  const points = growth
-    .map((e) => ({ e, months: monthsAt(e.at), value: (e.data as unknown as Record<string, number | undefined>)[field] }))
-    .filter((p): p is { e: Entry; months: number; value: number } => p.value !== undefined && p.months <= GROWTH_MAX_MONTHS);
+  const { points, curves, maxMonths, latest, pct } = growthSeries(baby, growth, measure);
   const unit = t.hub.growth.unit[measure]!;
-  const maxMonths = Math.min(GROWTH_MAX_MONTHS, Math.max(6, Math.ceil((Math.max(age.exactMonths, ...points.map((p) => p.months)) + 2) / 3) * 3));
-
-  const curves: Curve[] = useMemo(() => {
-    if (!baby.sex) return [];
-    return CHART_CURVES.map(({ p, z }) => {
-      const pts: { months: number; value: number }[] = [];
-      for (let m = 0; m <= maxMonths + 1e-9; m += 0.5) {
-        const v = valueAtZ(measure, baby.sex!, m, z);
-        if (v !== null) pts.push({ months: m, value: v });
-      }
-      return { p, points: pts };
-    });
-  }, [baby.sex, measure, maxMonths]);
-
-  const latest = points[points.length - 1];
-  const pct = latest && baby.sex ? percentile(measure, baby.sex, latest.months, latest.value) : null;
   const measureName = t.hub.growth[measure];
 
   return (

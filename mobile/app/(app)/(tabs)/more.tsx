@@ -17,6 +17,7 @@ export default function More() {
     <Screen top>
       <Heading title={account?.name ?? t.brand} sub={account?.email} />
       <View style={styles.list}>
+        <Row title={t.hub.nav.health} onPress={() => router.push('/health')} />
         <Row title={s.account} onPress={() => router.push('/account')} />
         <Row title={s.babies} onPress={() => router.push('/babies')} />
         <Row title={s.family} onPress={() => router.push('/family')} />

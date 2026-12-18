@@ -1,7 +1,10 @@
 // Two small SVG charts: a 7-day column chart and the WHO growth chart.
 // Thin marks, recessive axes, hover and keyboard tooltips, and a table for screen readers.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { bandPath, columnLayout, columnPath, growthScale, linePath, type Column, type Curve, type GrowthPoint } from '@/lib/chart-math';
 import { cn } from '@/lib/utils';
+
+export type { Column, Curve, GrowthPoint };
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
@@ -14,18 +17,6 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
     return () => ro.disconnect();
   }, []);
   return [ref, w];
-}
-
-/** Clean axis ticks: 0 and a few round steps up to the top. */
-function niceTicks(max: number, count = 3): number[] {
-  if (max <= 0) return [0, 1];
-  const raw = max / count;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
-  const out: number[] = [];
-  for (let v = 0; v <= max + step * 0.001; v += step) out.push(Math.round(v * 1000) / 1000);
-  if (out[out.length - 1]! < max) out.push(Math.round((out[out.length - 1]! + step) * 1000) / 1000);
-  return out;
 }
 
 function Tip({ x, y, width, children }: { x: number; y: number; width: number; children: ReactNode }) {
@@ -42,8 +33,6 @@ function Tip({ x, y, width, children }: { x: number; y: number; width: number; c
 }
 
 // ---------------------------------------------------------------------------
-export interface Column { key: string; label: string; value: number; tip: string }
-
 /**
  * Columns for the last few days. One series, so no legend: the title says what it is.
  * `band` shades a typical range (for example hours of sleep for the baby's age).
@@ -53,18 +42,9 @@ export function ColumnChart({ data, color, band, format, title, height = 160 }: 
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const axisW = 30, bottom = 22, top = 18;
-  const plotH = height - bottom - top;
-  const max = Math.max(...data.map((d) => d.value), band?.max ?? 0, 1);
-  const ticks = niceTicks(max);
-  const yMax = ticks[ticks.length - 1]!;
-  const y = (v: number) => top + plotH - (v / yMax) * plotH;
-  const slot = width > axisW ? (width - axisW) / data.length : 0;
-  const barW = Math.min(24, slot * 0.55);
-  const cx = (i: number) => axisW + slot * i + slot / 2;
+  const { ticks, axisW, top, plotH, slot, barW, y, cx, every } = columnLayout(data, width, height, band);
+  const bottom = height - top - plotH;
   const last = data.length - 1;
-  // A month has too many columns to name them all: name every second or third, ending with the last.
-  const every = slot ? Math.max(1, Math.ceil(18 / slot)) : 1;
 
   return (
     <div ref={ref} className="relative w-full" onPointerLeave={() => setHover(null)}>
@@ -80,11 +60,7 @@ export function ColumnChart({ data, color, band, format, title, height = 160 }: 
             <rect x={axisW} width={width - axisW} y={y(band.max)} height={Math.max(0, y(band.min) - y(band.max))} className={cn(color, 'opacity-[0.10]')} />
           )}
           {data.map((d, i) => {
-            const h = Math.max(0, y(0) - y(d.value));
-            const r = Math.min(4, h / 2, barW / 2);
-            const x0 = cx(i) - barW / 2, y0 = y(d.value);
-            // 4px rounded top, square at the baseline.
-            const path = h <= 0 ? '' : `M${x0},${y(0)} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + barW - r} Q${x0 + barW},${y0} ${x0 + barW},${y0 + r} V${y(0)} Z`;
+            const path = columnPath(cx(i) - barW / 2, barW, y(0), y(d.value));
             return (
               <g key={d.key}>
                 {path && <path d={path} className={cn(color, hover !== null && hover !== i && 'opacity-50', 'transition-opacity')} />}
@@ -112,9 +88,6 @@ export function ColumnChart({ data, color, band, format, title, height = 160 }: 
 }
 
 // ---------------------------------------------------------------------------
-export interface GrowthPoint { months: number; value: number; tip: string }
-export interface Curve { p: number; points: { months: number; value: number }[] }
-
 /**
  * The baby's measurements over WHO percentile bands. The bands are one hue as a pale wash
  * (3rd–97th lighter, 15th–85th a step stronger) with the median as a hairline; the baby's
@@ -125,23 +98,10 @@ export function GrowthChart({ curves, points, unit, maxMonths, title, ageLabel, 
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const left = 36, right = 34, top = 12, bottom = 26;
-  const all = [...curves.flatMap((c) => c.points.map((p) => p.value)), ...points.map((p) => p.value)];
-  const lo = Math.min(...all), hi = Math.max(...all);
-  const pad = (hi - lo) * 0.06;
-  const yMin = Math.max(0, Math.floor(lo - pad)), yMax = Math.ceil(hi + pad);
-  const plotW = Math.max(0, width - left - right), plotH = height - top - bottom;
-  const x = (m: number) => left + (m / maxMonths) * plotW;
-  const y = (v: number) => top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
-  const step = (yMax - yMin) > 40 ? 10 : (yMax - yMin) > 16 ? 5 : (yMax - yMin) > 8 ? 2 : 1;
-  const yTicks: number[] = [];
-  for (let v = Math.ceil(yMin / step) * step; v <= yMax; v += step) yTicks.push(v);
-  const xStep = maxMonths > 12 ? 3 : maxMonths > 6 ? 2 : 1;
-  const xTicks: number[] = [];
-  for (let m = 0; m <= maxMonths; m += xStep) xTicks.push(m);
-
-  const line = (pts: { months: number; value: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.months).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const band = (a: Curve, b: Curve) => `${line(a.points)} ${b.points.slice().reverse().map((p) => `L${x(p.months).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')} Z`;
+  const sc = growthScale(curves, points, maxMonths, width, height);
+  const { left, top, plotW, x, y, yTicks, xTicks } = sc;
+  const line = (pts: { months: number; value: number }[]) => linePath(pts, sc);
+  const band = (a: Curve, b: Curve) => bandPath(a, b, sc);
   const byP = new Map(curves.map((c) => [c.p, c]));
   const c3 = byP.get(3), c15 = byP.get(15), c50 = byP.get(50), c85 = byP.get(85), c97 = byP.get(97);
 

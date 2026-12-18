@@ -10,6 +10,7 @@ import { errorText, useFormat, useT } from '../../../src/i18n';
 import { openLog } from '../../../src/editing';
 import { useNow } from '../../../src/now';
 import { useSession } from '../../../src/session';
+import { TotalGrid } from '../../../src/total-grid';
 import { Card, Chip, colors, Loading, Screen } from '../../../src/ui';
 
 /** Today: what is happening now, one-tap logging, today's totals and the day's records. */
@@ -80,15 +81,7 @@ function TodayFor({ baby, babies }: { baby: Baby; babies: Baby[] }) {
       </View>
 
       <Text style={styles.section}>{t.hub.today.totals}</Text>
-      <View style={styles.tiles}>
-        {totalTiles(totalsOf(todays), t, f.digits).map((x) => (
-          <View key={x.key} style={styles.tile}>
-            <Text style={styles.tileLabel}>{x.label}</Text>
-            <Text style={styles.tileValue}>{x.value}</Text>
-            {x.sub ? <Text style={styles.tileSub}>{x.sub}</Text> : null}
-          </View>
-        ))}
-      </View>
+      <TotalGrid tiles={totalTiles(totalsOf(todays), t, f.digits)} />
 
       <Timeline baby={baby} today={today} todays={entries === null ? null : todays} describe={describe} open={open} />
     </Screen>
@@ -193,10 +186,7 @@ const styles = StyleSheet.create({
   sinceValue: { fontSize: 17, fontWeight: '800', color: colors.text },
   section: { fontSize: 18, fontWeight: '800', color: colors.text },
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexGrow: 1, flexBasis: '45%', gap: 2, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14 },
   tileLabel: { fontSize: 13, fontWeight: '600', color: colors.muted },
-  tileValue: { fontSize: 24, fontWeight: '800', color: colors.text },
   tileSub: { fontSize: 12, color: colors.muted },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 16 },
   timerWhat: { fontSize: 14, fontWeight: '600', color: '#ffffffcc' },
