@@ -1,7 +1,7 @@
 // What the Reports page works out from a period's records: each day's totals, the averages, the
 // numbers in the details table and the chart's metrics. Shared by the web and the phone app, which
 // only draw it.
-import { totalsOf, type Entry, type EntryType, type Totals } from '../../shared/care.js';
+import { totalsOf, type DaySummary, type Entry, type EntryType, type Totals } from '../../shared/care.js';
 import { addDays, daysIn, type PeriodKind, type Range } from '../../shared/periods.js';
 import type { Lang } from '../i18n/format.js';
 import type { Messages } from '../i18n/en.js';
@@ -120,4 +120,21 @@ export function dayParts(s: Totals, t: Messages): { key: string; tone: EntryType
     s.sleepMin > 0 && { key: 'sleep', tone: 'sleep' as const, text: L.slept(t.hub.dur(s.sleepMin)) },
     s.diapers > 0 && { key: 'diaper', tone: 'diaper' as const, text: L.diapersN(s.diapers) },
   ].filter((x) => !!x);
+}
+
+// ---------- the last seven days on Today ----------
+export type WeekMetric = 'sleep' | 'feeds' | 'pump' | 'diapers';
+export const WEEK_METRICS: WeekMetric[] = ['sleep', 'feeds', 'pump', 'diapers'];
+
+/** One column per day, with the chart's colour and title. */
+export function weekChart(week: DaySummary[], metric: WeekMetric, t: Messages, lang: Lang, digits: (s: string | number) => string): { data: { key: string; label: string; value: number; tip: string }[]; tone: 'feed' | 'pump' | 'sleep' | 'diaper'; title: string } {
+  const at = (day: string, o: Intl.DateTimeFormatOptions) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, o);
+  const data = week.map((d) => {
+    const v = metric === 'sleep' ? Math.round(d.sleepMin / 6) / 10 : metric === 'feeds' ? d.feeds : metric === 'pump' ? d.pumpMl : d.diapers;
+    const shown = metric === 'sleep' ? t.hub.dur(d.sleepMin) : metric === 'pump' ? t.hub.totals.ml(v) : digits(v);
+    return { key: d.day, label: at(d.day, { weekday: 'narrow' }), value: v, tip: `${at(d.day, { weekday: 'long', day: 'numeric', month: 'short' })}: ${digits(shown)}` };
+  });
+  const tone = metric === 'sleep' ? 'sleep' : metric === 'feeds' ? 'feed' : metric === 'pump' ? 'pump' : 'diaper';
+  const title = metric === 'sleep' ? t.hub.today.weekSleep : metric === 'feeds' ? t.hub.today.weekFeeds : metric === 'pump' ? t.hub.reports.pumpChart : t.hub.today.weekDiapers;
+  return { data, tone, title };
 }
