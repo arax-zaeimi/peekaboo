@@ -13,8 +13,13 @@ export function Scanner({ onCode, ignore }: { onCode: (code: string) => void; ig
   const [permission, ask] = useCameraPermissions();
   const [note, setNote] = useState<string | null>(null);
   const last = useRef('');
-  // Ask when the screen opens; after a refusal the person can still allow it with the button.
-  useEffect(() => { if (permission && !permission.granted && permission.canAskAgain) void ask(); }, [permission?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ask once when the screen opens; after a refusal the person can still allow it with the button.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!permission || asked.current) return;
+    asked.current = true;
+    if (!permission.granted && permission.canAskAgain) void ask();
+  }, [permission]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (permission && !permission.granted) {
     return (
