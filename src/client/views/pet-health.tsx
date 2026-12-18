@@ -12,13 +12,16 @@ import { DAY, startOfDay } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { describe, type SheetTarget } from './log';
 import { PlansSection } from './pet-plans';
+import type { ServerFeatures } from '../../shared/protocol';
+import type { Session } from '@/lib/session';
+import { AskBox, InsightCard } from './insights';
 import { WatchCard } from './pet-today';
 
 const STATE_STYLE: Record<ShotState, string> = {
   overdue: 'bg-health/12 text-health', soon: 'bg-warning/15 text-warning', none: 'bg-muted text-muted-foreground', ok: 'bg-success/15 text-success',
 };
 
-export function PetHealth({ baby, open }: { baby: Baby; open: (t: SheetTarget) => void }) {
+export function PetHealth({ s, baby, features, open }: { s: Session; baby: Baby; features: ServerFeatures; open: (t: SheetTarget) => void }) {
   const t = useT();
   const lang = useLang();
   const P = t.hub.pets, H = P.health;
@@ -44,6 +47,9 @@ export function PetHealth({ baby, open }: { baby: Baby; open: (t: SheetTarget) =
       <PageTitle title={H.title} sub={baby.name} />
 
       {flags.length > 0 && <WatchCard baby={baby} flags={flags} />}
+      <InsightCard s={s} baby={baby} features={features} />
+      <AskBox s={s} baby={baby} features={features} />
+
       {overdue.length > 0 && <p className="text-health bg-health/8 border-health/40 rounded-2xl border p-4 font-bold">{overdue.map((d) => d.plan.data.name).join(', ')} · {P.plans.status.overdue}</p>}
 
       <section className="grid grid-cols-1 gap-3">

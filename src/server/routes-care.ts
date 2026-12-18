@@ -3,7 +3,7 @@
 import { randomId } from '../shared/crypto.js';
 import { dayKey, isPet, isTimed, type Entry, type EntryData } from '../shared/care.js';
 import { isBabyOnlyType, isPetType, type Plan } from '../shared/pets.js';
-import { AiError, babySummary } from './ai.js';
+import { AiError, babySummary, petSummary } from './ai.js';
 import { HttpError, parse, DAY_MS, type Ctx, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
 import { hashToken, newToken } from './security.js';
@@ -58,6 +58,16 @@ export function careRoutes(d: Deps): Routes {
   const summaryFor = (ctx: Ctx, babyId: string) => {
     const b = babyOf(ctx, babyId);
     const now = Date.now();
+    if (isPet(b)) {
+      return petSummary(
+        b,
+        store.entries(fam(ctx), b.id, now - 8 * DAY_MS, now + DAY_MS),
+        store.entriesOfType(fam(ctx), b.id, ['weight']),
+        store.entriesOfType(fam(ctx), b.id, ['shot']),
+        store.plans(fam(ctx), b.id),
+        store.entries(fam(ctx), b.id, now - 390 * DAY_MS, now + DAY_MS, ['med', 'groom']),
+      );
+    }
     return babySummary(
       b,
       store.entries(fam(ctx), b.id, now - 8 * DAY_MS, now + DAY_MS),

@@ -72,7 +72,7 @@ export function ParentApp({ session }: { session: Session }) {
   else if (tab === 'reports') body = pet ? <PetReports key={baby.id} baby={baby} /> : <Reports key={baby.id} baby={baby} />;
   else if (tab === 'growth') body = pet ? <PetWeight key={baby.id} baby={baby} open={open} /> : <Growth s={s} baby={baby} features={features} open={open} />;
   else if (hash === 'card' && pet) body = <PetCard key={baby.id} baby={baby} />;
-  else if (tab === 'health') body = pet ? <PetHealth key={baby.id} baby={baby} open={open} /> : <Health baby={baby} open={open} />;
+  else if (tab === 'health') body = pet ? <PetHealth key={baby.id} s={s} baby={baby} features={features} open={open} /> : <Health baby={baby} open={open} />;
   else {
     body = (
       <TodayWithExtras s={s} approvals={approvals}>

@@ -204,6 +204,22 @@ export const petsEn = {
 
   reports: { title: 'Reports', days7: '7 days', days30: '30 days', empty: 'Nothing logged in this time yet.' },
 
+  /** Smart insights for a pet: replaces the baby wording where it differs. */
+  insights: {
+    sub: (age: string) => `What suits a pet of ${age}, and what comes next`,
+    offBody: 'Peekaboo can use an AI model to explain what is typical for your pet right now, what comes next, and patterns in your log.',
+    consent: [
+      'Only an anonymous summary is sent: species, breed, age, weight trend and counts from the last week.',
+      'Never your pet’s name, your vet, your notes, exact dates or anything that identifies you.',
+      'It is general information, not veterinary advice.',
+    ],
+    consentPets: 'For a pet, only the species, breed, age, weight trend and counts from the last week are sent. Never its name, your vet, your notes or exact dates.',
+    watch: 'Call the vet if',
+    disclaimer: 'General information, not veterinary advice. If you are worried, call your vet.',
+    askPlaceholder: 'Is it normal that he sleeps most of the day?',
+    urgent: 'This may need a vet soon. Call your vet or an emergency vet now.',
+  },
+
   card: {
     title: (name: string) => `${name}: care card`,
     about: 'About', approx: 'age is a guess', food: 'Food and routine', care: 'Medicine and care', health: 'Health', vets: 'Vets and emergencies', sitter: 'Good to know',
