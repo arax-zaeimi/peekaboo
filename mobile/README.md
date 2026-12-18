@@ -37,6 +37,13 @@ adb install -r apk\app-debug.apk
 adb reverse tcp:8081 tcp:8081
 ```
 
+### On a real phone
+
+The same workflow also builds a **release** app (`peekaboo-release-arm64`), which carries its own JavaScript, so no computer needs to
+run Metro. Download it from the workflow run (or `gh run download <run-id> --name peekaboo-release-arm64`), copy `app-release.apk`
+to the phone and open it; Android asks once to allow installing from that source. It is signed with a debug key, so it is for trying
+the app, not for a store. It talks to `https://peekaboo.zaeimi.dev`.
+
 On macOS or Linux you can build locally instead: `npx expo prebuild --platform android --no-install`, then
 `cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64`. (JDK 17 and the Android SDK with platform 37,
 build-tools 37.0.0, NDK 27.1.12297006 and CMake 3.22.1.)
