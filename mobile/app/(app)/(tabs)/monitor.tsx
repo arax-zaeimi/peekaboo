@@ -1,5 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { unconfirmed } from '../../../../src/client/lib/approvals';
+import { Approvals } from '../../../src/approvals';
 import { Rich, useT } from '../../../src/i18n';
 import { useSession } from '../../../src/session';
 import { Button, colors, Heading, Screen } from '../../../src/ui';
@@ -14,6 +16,14 @@ export default function Monitor() {
   return (
     <Screen top>
       <Heading title={t.hub.nav.monitor} />
+      <Approvals />
+      {unconfirmed(session) ? (
+        <View style={styles.warn}>
+          <Text style={styles.warnTitle}>{t.hub.monitor.untrustedTitle}</Text>
+          <Text style={styles.body}>{t.hub.monitor.untrustedBody}</Text>
+          <Button title={t.hub.monitor.scan} onPress={() => router.push('/connect')} />
+        </View>
+      ) : null}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t.home.babyScreens}</Text>
         {babies.length ? babies.map((d) => {
@@ -31,6 +41,11 @@ export default function Monitor() {
         }) : <Rich style={styles.body} text={t.home.connectBody} />}
         <Button title={t.home.scanIt} variant={babies.length ? 'outline' : 'primary'} onPress={() => router.push('/connect')} />
       </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t.invite.title}</Text>
+        <Text style={styles.body}>{t.home.together}</Text>
+        <Button title={t.invite.heading} variant="outline" onPress={() => router.push('/invite')} />
+      </View>
     </Screen>
   );
 }
@@ -44,4 +59,6 @@ const styles = StyleSheet.create({
   on: { backgroundColor: '#2e9d5b' },
   name: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
   meta: { fontSize: 13, color: colors.muted },
+  warn: { gap: 8, backgroundColor: '#fff6e5', borderWidth: 1, borderColor: '#e0a33a88', borderRadius: 16, padding: 14 },
+  warnTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
 });

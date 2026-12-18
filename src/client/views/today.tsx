@@ -12,6 +12,7 @@ import { clock, digits, Rich, shortDate, timeOfDay, useLang, useT } from '@/i18n
 import { useEntries, useSaveEntry } from '@/lib/care-store';
 import { useHomeLayout, type Gadget } from '@/lib/home';
 import { useNow } from '@/lib/hooks';
+import { weekChart, type WeekMetric } from '@/lib/report';
 import { dayAfter, dayBefore, DAY, snapshot, startOfDay } from '@/lib/today';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -213,22 +214,13 @@ function TimerCard({ e, now, onStop, onEdit }: { e: Entry; now: number; onStop: 
   );
 }
 
-type Metric = 'sleep' | 'feeds' | 'pump' | 'diapers';
-
 function WeekCard({ week, months }: { week: ReturnType<typeof summarize>; months: number }) {
   const t = useT();
   const lang = useLang();
-  const [metric, setMetric] = useState<Metric>('sleep');
+  const [metric, setMetric] = useState<WeekMetric>('sleep');
   const need = sleepNeed(months);
-  const label = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'narrow' });
-  const full = (day: string) => new Date(day + 'T12:00').toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-  const data = week.map((d) => {
-    const v = metric === 'sleep' ? Math.round(d.sleepMin / 6) / 10 : metric === 'feeds' ? d.feeds : metric === 'pump' ? d.pumpMl : d.diapers;
-    const shown = metric === 'sleep' ? t.hub.dur(d.sleepMin) : metric === 'pump' ? t.hub.totals.ml(v) : digits(v);
-    return { key: d.day, label: label(d.day), value: v, tip: `${full(d.day)}: ${digits(shown)}` };
-  });
-  const color = metric === 'sleep' ? 'fill-sleep' : metric === 'feeds' ? 'fill-feed' : metric === 'pump' ? 'fill-pump' : 'fill-diaper';
-  const title = metric === 'sleep' ? t.hub.today.weekSleep : metric === 'feeds' ? t.hub.today.weekFeeds : metric === 'pump' ? t.hub.reports.pumpChart : t.hub.today.weekDiapers;
+  const { data, tone, title } = weekChart(week, metric, t, lang, digits);
+  const color = { feed: 'fill-feed', pump: 'fill-pump', sleep: 'fill-sleep', diaper: 'fill-diaper' }[tone];
   return (
     <section className="bg-card shadow-soft grid gap-4 rounded-2xl border p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">

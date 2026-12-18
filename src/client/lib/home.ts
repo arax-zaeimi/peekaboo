@@ -1,6 +1,6 @@
 // What a parent wants to see on the home screen, in which order. Kept on this phone only,
 // so each parent can set up their own.
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { prefs } from './prefs.js';
 
 export const GADGETS = ['quick', 'since', 'totals', 'nap', 'vaccine', 'insight', 'week', 'timeline'] as const;
@@ -31,7 +31,12 @@ export function moveGadget(order: Gadget[], g: Gadget, step: -1 | 1): Gadget[] {
   return out;
 }
 
+// One layout for the whole app, so the screen that changes it and the screen that shows it agree.
+let layout = normalizeLayout(prefs.get<unknown>('home', null));
+const listeners = new Set<() => void>();
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+const setLayout = (l: HomeLayout) => { prefs.set('home', l); layout = l; listeners.forEach((f) => f()); };
+
 export function useHomeLayout(): [HomeLayout, (l: HomeLayout) => void] {
-  const [layout, setLayout] = useState(() => normalizeLayout(prefs.get<unknown>('home', null)));
-  return [layout, (l) => { prefs.set('home', l); setLayout(l); }];
+  return [useSyncExternalStore(subscribe, () => layout), setLayout];
 }
