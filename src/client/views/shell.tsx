@@ -10,6 +10,7 @@ import { Page } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import { api } from '@/lib/api';
+import { newSignIns } from '@/lib/approvals';
 import { loadBabies, selectBaby, useBabies, useCareSync } from '@/lib/care-store';
 import { useHash, useSession } from '@/lib/hooks';
 import type { Session } from '@/lib/session';
@@ -19,7 +20,7 @@ import { Connect } from './connect';
 import { Growth } from './growth';
 import { Health } from './health';
 import { LogPicker, LogSheet, type SheetTarget } from './log';
-import { AddScreen, Approvals, InviteParent, Monitor, newSignIns, useApprovals } from './monitor';
+import { AddScreen, Approvals, InviteParent, Monitor, useWebApprovals } from './monitor';
 import { Reports } from './reports';
 import { BabyAvatar, Settings } from './settings';
 import { Today } from './today';
@@ -33,7 +34,7 @@ export function ParentApp({ session }: { session: Session }) {
   const s = useSession(session);
   const t = useT();
   const hash = useHash();
-  const approvals = useApprovals(s);
+  const approvals = useWebApprovals(s);
   const { babies, baby } = useBabies();
   const [features, setFeatures] = useState<ServerFeatures>(NO_FEATURES);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
@@ -80,7 +81,7 @@ export function ParentApp({ session }: { session: Session }) {
 }
 
 /** Approvals and the account nudge sit above Today. */
-function TodayWithExtras({ s, approvals, children }: { s: Session; approvals: ReturnType<typeof useApprovals>; children: ReactNode }) {
+function TodayWithExtras({ s, approvals, children }: { s: Session; approvals: ReturnType<typeof useWebApprovals>; children: ReactNode }) {
   const t = useT();
   return (
     <div className="grid gap-5">

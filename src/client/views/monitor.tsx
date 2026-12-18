@@ -4,7 +4,6 @@ import {
   Trash2Icon, UserPlusIcon, XIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { statements, sign } from '../../shared/crypto';
 import { GUEST_PERMISSIONS, type GuestMinutes, type GuestPermission, type ShareInfo } from '../../shared/protocol';
 import { Confirm, Empty, Field, PageTitle, SectionTitle, Segmented } from '@/components/kit';
 import { QrCode } from '@/components/qr-code';
@@ -18,45 +17,24 @@ import { Switch } from '@/components/ui/switch';
 import { clock, digits, Rich, t as msg, timeAgo, useT } from '@/i18n';
 import { api } from '@/lib/api';
 import { errorText } from '@/lib/device';
+import { allowSignIn, newSignIns, unconfirmed, useApprovals } from '@/lib/approvals';
 import { useNow } from '@/lib/hooks';
 import {
-  approveClaim, createGuestLink, createInvite, denyClaim, inviteCode, reviewClaims, type ClaimReview, type FamilyDevice, type GuestLink,
+  approveClaim, createGuestLink, createInvite, denyClaim, inviteCode, type ClaimReview, type FamilyDevice, type GuestLink,
 } from '@/lib/identity';
 import { prefs } from '@/lib/prefs';
 import type { Session } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 // ---------- approvals ----------
-/**
- * Devices that used one of this device's codes. Verified claims from codes made to be
- * approved straight away (adding a baby screen) are approved here; the rest wait for a tap.
- */
-export function useApprovals(s: Session): ClaimReview[] {
-  const [list, setList] = useState<ClaimReview[]>([]);
-  useEffect(() => {
-    let dead = false;
-    const run = async () => {
-      const all = await reviewClaims().catch(() => []);
-      for (const r of all.filter((x) => x.verified && x.auto)) {
-        await approveClaim(s.identity, s.familyId, r.claim).then(() => toast.success(msg().approvals.connected(r.claim.device.name))).catch(() => {});
-      }
-      if (!dead) setList(all.filter((x) => !(x.verified && x.auto)));
-    };
-    void run();
-    const off = s.sig.on((m) => {
-      if (m.t === 'invite-claimed' || m.t === 'devices-changed') void run();
-      if ((m.t === 'invite-claimed' || m.t === 'new-sign-in') && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification(msg().brand, { body: msg().approvals.notification, tag: 'peekaboo-invite' });
-      }
-    });
-    return () => { dead = true; off(); };
-  }, [s]);
-  return list;
-}
-
-/** Parent devices signed in to an account that this device doesn't vouch for yet. */
-export function newSignIns(s: Session): FamilyDevice[] {
-  return s.devices.filter((d) => d.role === 'parent' && d.approved && !d.trusted && d.id !== s.identity.id && !!d.accountName);
+/** The approvals for this page: the toast and the browser notification are the web's own. */
+export function useWebApprovals(s: Session): ClaimReview[] {
+  return useApprovals(s, {
+    connected: (name) => toast.success(msg().approvals.connected(name)),
+    arrived: () => {
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(msg().brand, { body: msg().approvals.notification, tag: 'peekaboo-invite' });
+    },
+  });
 }
 
 export function Approvals({ list, s }: { list: ClaimReview[]; s: Session }) {
@@ -76,9 +54,8 @@ function SignInCard({ d, s }: { d: FamilyDevice; s: Session }) {
   const allow = async () => {
     setBusy(true);
     try {
-      await api.endorse(d.id, await sign(s.identity.privateKey, statements.endorse(s.familyId, d.id, d.pub, d.role)));
+      await allowSignIn(s, d);
       toast.success(msg().approvals.connected(d.name));
-      await s.refresh();
     } catch (e) { toast.error(errorText(e)); setBusy(false); }
   };
   const deny = async () => {
@@ -128,16 +105,6 @@ function ApprovalCard({ r, s }: { r: ClaimReview; s: Session }) {
       </AlertDescription>
     </Alert>
   );
-}
-
-/**
- * True when no family device has vouched for this one yet and it wasn't the first in the
- * family, so baby screens may not show it video until it's confirmed.
- */
-export function unconfirmed(s: Session): boolean {
-  const me = s.device(s.identity.id);
-  if (!me || me.endorsements.length) return false;
-  return s.devices.some((d) => d.role !== 'guest' && d.id !== me.id && d.createdAt < me.createdAt);
 }
 
 // ---------- the monitor page ----------

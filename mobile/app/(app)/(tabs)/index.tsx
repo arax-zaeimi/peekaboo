@@ -10,6 +10,7 @@ import { errorText, useFormat, useT } from '../../../src/i18n';
 import { openLog } from '../../../src/editing';
 import { useNow } from '../../../src/now';
 import { useSession } from '../../../src/session';
+import { Approvals } from '../../../src/approvals';
 import { TotalGrid } from '../../../src/total-grid';
 import { Card, Chip, colors, Loading, Screen } from '../../../src/ui';
 
@@ -59,6 +60,8 @@ function TodayFor({ baby, babies }: { baby: Baby; babies: Baby[] }) {
         <Text style={styles.title} accessibilityRole="header">{baby.name}</Text>
         <Text style={styles.muted}>{age.days === 0 ? t.hub.today.bornToday : t.hub.today.born(ageText)}</Text>
       </View>
+
+      <Approvals />
 
       {babies.length > 1 ? (
         <View style={styles.row}>{babies.map((b) => <Chip key={b.id} title={b.name} on={b.id === baby.id} onPress={() => selectBaby(b.id)} />)}</View>
