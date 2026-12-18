@@ -1,6 +1,10 @@
 {
   "extends": "expo/tsconfig.base",
-  "compilerOptions": { "strict": true },
+  "compilerOptions": {
+    "strict": true,
+    // Shared code in ../src imports react, but the repository root's copy is not installed in CI. Use this app's (metro.config.js does the same).
+    "paths": { "react": ["./node_modules/@types/react"] }
+  },
   "include": ["**/*.ts", "**/*.tsx", "../src/shared/**/*.ts"],
   "exclude": ["scripts", "node_modules"]
 }
