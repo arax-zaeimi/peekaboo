@@ -3,10 +3,8 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FamilySettings, GuestMinutes, SessionDays } from '../../../src/shared/protocol';
 import { api } from '../../../src/client/lib/api';
-import { resetCare } from '../../../src/client/lib/care-store';
-import { forgetDevice, type FamilyDevice } from '../../../src/client/lib/identity';
+import type { FamilyDevice } from '../../../src/client/lib/identity';
 import type { Session } from '../../../src/client/lib/session';
-import { sessionEnded } from '../../src/auth';
 import { confirm } from '../../src/confirm';
 import { useFormat, useT } from '../../src/i18n';
 import { useSession } from '../../src/session';
@@ -44,7 +42,6 @@ export default function Family() {
         {screens.length ? screens.map((d) => <DeviceRow key={d.id} session={session} d={d} />) : <Text style={styles.body}>{t.hub.monitor.addScreenBody}</Text>}
         <Button title={s.addScreen} variant="outline" onPress={() => router.push('/connect')} />
       </View>
-      <DeleteFamily />
     </Screen>
   );
 }
@@ -165,28 +162,6 @@ function Lengths({ session }: { session: Session }) {
       <ErrorText text={error} />
       <Notice text={saved ? s.saved : ''} />
     </Card>
-  );
-}
-
-function DeleteFamily() {
-  const t = useT();
-  const { busy, error, run } = useSubmit();
-  const s = t.hub.settings;
-  const go = async () => {
-    const ok = await confirm({ title: s.deleteFamilyTitle, body: s.deleteFamilyBody, action: s.deleteFamilyAction, cancel: t.common.cancel, destructive: true });
-    if (!ok) return;
-    await run(async () => {
-      await api.deleteFamily();
-      await forgetDevice();
-      resetCare();
-      await sessionEnded();
-    });
-  };
-  return (
-    <View style={styles.group}>
-      <Button title={s.deleteFamily} variant="outline" busy={busy} onPress={() => void go()} />
-      <ErrorText text={error} />
-    </View>
   );
 }
 

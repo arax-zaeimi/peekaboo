@@ -10,6 +10,7 @@ import { nextVisit, vaccinePlan } from '../../../../src/client/lib/vaccines';
 import { totalTiles } from '../../../../src/client/lib/total-tiles';
 import { dayAfter, dayBefore, DAY, snapshot, startOfDay } from '../../../../src/client/lib/today';
 import { ColumnChart } from '../../../src/charts';
+import { InsightCard } from '../../../src/insights';
 import { errorText, Rich, useFormat, useLang, useT } from '../../../src/i18n';
 import { tones } from '../../../src/tones';
 import { openLog } from '../../../src/editing';
@@ -102,8 +103,7 @@ function TodayFor({ baby, babies }: { baby: Baby; babies: Baby[] }) {
         <Text style={styles.link}>{t.hub.today.vaccineOpen}</Text>
       </Pressable>
     ) : null,
-    // Smart insights come to the phone with the rest of Insights.
-    insight: null,
+    insight: <InsightCard baby={baby} compact />,
     week: <WeekCard week={week} months={age.months} />,
     timeline: <Timeline baby={baby} today={today} todays={entries === null ? null : todays} describe={describe} open={open} />,
   };

@@ -8,6 +8,7 @@ import { describeEntry } from '../../../../src/client/lib/describe';
 import { growthSeries } from '../../../../src/client/lib/growth-series';
 import { GrowthChart } from '../../../src/charts';
 import { openLog } from '../../../src/editing';
+import { AskBox, InsightCard } from '../../../src/insights';
 import { ForBaby } from '../../../src/for-baby';
 import { errorText, useFormat, useLang, useT } from '../../../src/i18n';
 import { tones } from '../../../src/tones';
@@ -83,6 +84,9 @@ function GrowthFor({ baby }: { baby: Baby }) {
           </View>
         )}
       </View>
+
+      <InsightCard baby={baby} />
+      <AskBox baby={baby} />
 
       <Card title={G.thisMonth}>
         {ageGuide(age.months)[lang].map((x) => (

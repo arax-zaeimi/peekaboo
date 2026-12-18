@@ -21,6 +21,8 @@ export default function More() {
         <Row title={s.account} onPress={() => router.push('/account')} />
         <Row title={s.babies} onPress={() => router.push('/babies')} />
         <Row title={s.family} onPress={() => router.push('/family')} />
+        <Row title={s.smart} sub={session.me.settings?.ai ? s.smartOn : undefined} onPress={() => router.push('/smart')} />
+        <Row title={s.data} onPress={() => router.push('/data')} />
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{s.about}</Text>
