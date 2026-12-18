@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fpFromHex, fpTag, newCredentials } from '../src/client/lib/car-memory.js';
-import { codeFromCarQr, NoNetworkError, pack, readSdp, unpack, whileNoNetwork, writeSdp } from '../src/client/lib/direct.js';
+import { codeFromCarQr, DirectLink, NoNetworkError, pack, readSdp, unpack, whileNoNetwork, writeSdp } from '../src/client/lib/direct.js';
 
 const FP = Array.from({ length: 32 }, (_, i) => ((i * 37 + 11) & 255).toString(16).padStart(2, '0').toUpperCase()).join(':');
 
@@ -177,5 +177,60 @@ describe('remembered phones', () => {
     expect(unpack(pack(p))!.fp).toEqual(p.fp);
     expect(pack(p).split('~')[6]).toBe(fp);
     expect(fpTag(fp)).toBe(fp.slice(0, 10));
+  });
+});
+
+describe('the line between the phones', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  // Just enough of a browser connection to drive the states by hand.
+  class FakeChannel { readyState = 'connecting'; onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage = null; close() {} }
+  class FakePc {
+    connectionState = 'new';
+    onconnectionstatechange: (() => void) | null = null;
+    channel = new FakeChannel();
+    createDataChannel() { return this.channel; }
+    close() {}
+    go(s: string) { this.connectionState = s; this.onconnectionstatechange?.(); }
+  }
+  const setup = () => {
+    vi.stubGlobal('RTCPeerConnection', FakePc);
+    vi.stubGlobal('MediaStream', class { getTracks() { return []; } addTrack() {} });
+    const states: string[] = [];
+    const link = new DirectLink('seat', { state: (s) => states.push(s), message: () => {} });
+    (link as unknown as { set(s: string): void }).set('connecting'); // what reading the other phone's code does
+    const pc = link.pc as unknown as FakePc;
+    return { link, pc, states };
+  };
+
+  it('does not give up when the other phone is slow to scan', () => {
+    vi.useFakeTimers();
+    const { pc, states } = setup();
+    pc.go('failed'); // it started looking before the other phone did
+    vi.advanceTimersByTime(30_000);
+    expect(states).toEqual(['connecting']);
+    pc.channel.readyState = 'open';
+    pc.channel.onopen?.();
+    expect(states).toEqual(['connecting', 'live']);
+  });
+
+  it('loses the link when it drops after it was up', () => {
+    vi.useFakeTimers();
+    const { pc, states } = setup();
+    pc.channel.onopen?.();
+    pc.go('disconnected'); // may come back by itself
+    vi.advanceTimersByTime(9_000);
+    expect(states).toEqual(['connecting', 'live']);
+    vi.advanceTimersByTime(2_000);
+    expect(states).toEqual(['connecting', 'live', 'lost']);
+  });
+
+  it('gives up for good when the phones never find each other', () => {
+    vi.useFakeTimers();
+    const { link, states } = setup();
+    vi.advanceTimersByTime(119_000);
+    expect(states).toEqual(['connecting']);
+    vi.advanceTimersByTime(2_000);
+    expect(states).toEqual(['connecting', 'lost']);
+    expect(link.state).toBe('lost');
   });
 });

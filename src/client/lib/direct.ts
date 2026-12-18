@@ -159,6 +159,9 @@ export interface LinkEvents {
   stream?(s: MediaStream): void;
 }
 
+/** How long the phones get to find each other after the first code is read, before it counts as lost. */
+const GIVE_UP_MS = 120_000;
+
 /** Waits until the phone has listed its own addresses (only local ones: there is no server to ask). */
 function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
   return new Promise((done) => {
@@ -180,6 +183,8 @@ export class DirectLink {
   private remote = new MediaStream();
   private negotiating: Promise<void> = Promise.resolve();
   private lostTimer: ReturnType<typeof setTimeout> | undefined;
+  private giveUpTimer: ReturnType<typeof setTimeout> | undefined;
+  private wasLive = false;
   state: LinkState = 'new';
 
   /** `cert`: this phone's lasting certificate (car-memory.ts), so the other phone can remember it. */
@@ -195,9 +200,9 @@ export class DirectLink {
       const s = pc.connectionState;
       clearTimeout(this.lostTimer);
       if (s === 'connected') { if (this.dc?.readyState === 'open') this.set('live'); }
-      else if (s === 'failed' || s === 'closed') this.set('lost');
+      else if (s === 'failed' || s === 'closed') this.drop();
       // A short drop often comes back by itself (a phone moving between rooms of the car).
-      else if (s === 'disconnected') this.lostTimer = setTimeout(() => { if (pc.connectionState !== 'connected') this.set('lost'); }, 10_000);
+      else if (s === 'disconnected') this.lostTimer = setTimeout(() => { if (pc.connectionState !== 'connected') this.drop(); }, 10_000);
     };
     if (role === 'seat') pc.onnegotiationneeded = () => { this.negotiating = this.negotiating.then(() => this.renegotiate()).catch(() => {}); };
   }
@@ -205,13 +210,24 @@ export class DirectLink {
   private set(s: LinkState): void {
     if (this.state === s || this.state === 'lost') return;
     this.state = s;
+    if (s === 'connecting') this.giveUpTimer = setTimeout(() => this.set('lost'), GIVE_UP_MS);
+    if (s === 'live') { this.wasLive = true; clearTimeout(this.giveUpTimer); }
     this.ev.state(s);
+  }
+
+  /**
+   * The line is gone. Before it was ever up that is not final: the parent's phone starts looking
+   * the moment it shows its code, and fails if the car seat phone takes a while to scan it. Then
+   * it connects by itself once that phone starts looking too (the give-up timer ends a wait for good).
+   */
+  private drop(): void {
+    if (this.wasLive) this.set('lost');
   }
 
   private bind(dc: RTCDataChannel): void {
     this.dc = dc;
     dc.onopen = () => this.set('live'); // the channel opens only once the encrypted link is up
-    dc.onclose = () => this.set('lost');
+    dc.onclose = () => this.drop();
     dc.onmessage = (e) => {
       let m: Record<string, unknown>;
       try { m = JSON.parse(String(e.data)) as Record<string, unknown>; } catch { return; }
@@ -322,6 +338,7 @@ export class DirectLink {
 
   close(): void {
     clearTimeout(this.lostTimer);
+    clearTimeout(this.giveUpTimer);
     this.state = 'lost';
     this.dc?.close();
     this.pc.close();
