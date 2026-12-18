@@ -1,34 +1,28 @@
-import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
-import { codeFromCarQr, NoNetworkError } from '../../../src/client/lib/direct';
-import { START_LIGHT } from '../../../src/client/lib/light';
-import { platform } from '../../../src/client/lib/platform';
-import type { CarParent } from '../../src/car-parent';
-import { startParent, stopParent, useCar } from '../../src/car-runtime';
-import { SERVER_ORIGIN } from '../../src/config';
-import { Rich, useFormat, useT } from '../../src/i18n';
-import { Meter } from '../../src/meter';
-import { QrCode } from '../../src/qr-code';
-import { Scanner } from '../../src/scanner';
-import { Button, Card, Chip, colors, ErrorText, Heading, LinkButton, Screen, Stepper } from '../../src/ui';
+import { codeFromCarQr, NoNetworkError } from '../../src/client/lib/direct';
+import { START_LIGHT } from '../../src/client/lib/light';
+import { platform } from '../../src/client/lib/platform';
+import type { CarParent } from './car-parent';
+import { startParent, stopParent, useCar } from './car-runtime';
+import { SERVER_ORIGIN } from './config';
+import { Rich, useFormat, useT } from './i18n';
+import { Meter } from './meter';
+import { QrCode } from './qr-code';
+import { Scanner } from './scanner';
+import { Button, Card, Chip, colors, ErrorText, Heading, LinkButton, Screen, Stepper } from './ui';
 
-/** Car mode, on the phone that stays with the parent. */
-export default function Parent() {
+/** Car mode, on the phone that stays with the parent. `back`: the choice of phone; `done`: leave car mode. */
+export function ParentView({ back, done }: { back: () => void; done: () => void }) {
   const { parent } = useCar();
-  return parent ? <Running parent={parent} /> : <Scan />;
-}
-
-function useLeave() {
-  const router = useRouter();
-  return { back: () => (router.canGoBack() ? router.back() : router.replace('/')), stop: () => { stopParent(); router.replace('/'); } };
+  const stop = () => { stopParent(); done(); };
+  return parent ? <Running parent={parent} stop={stop} /> : <Scan back={back} />;
 }
 
 /** Step 1: scan the code on the car seat phone. */
-function Scan() {
+function Scan({ back }: { back: () => void }) {
   const t = useT();
-  const leave = useLeave();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const join = async (code: string) => {
@@ -44,7 +38,7 @@ function Scan() {
   };
   return (
     <Screen top>
-      <LinkButton title={t.common.back} onPress={leave.back} />
+      <LinkButton title={t.common.back} onPress={back} />
       <Heading title={t.car.parentTitle} />
       <Text style={styles.step}>{t.car.step(1, 2)}</Text>
       <Text style={styles.big}>{t.car.scanSeat}</Text>
@@ -58,10 +52,9 @@ function Scan() {
   );
 }
 
-function Running({ parent: p }: { parent: CarParent }) {
+function Running({ parent: p, stop }: { parent: CarParent; stop: () => void }) {
   const t = useT();
-  const leave = useLeave();
-  if (p.step === 'live') return <Live parent={p} stop={leave.stop} />;
+  if (p.step === 'live') return <Live parent={p} stop={stop} />;
   return (
     <Screen top>
       <Heading title={t.car.parentTitle} />
@@ -83,7 +76,7 @@ function Running({ parent: p }: { parent: CarParent }) {
         </View>
       ) : null}
       {p.step === 'lost' ? <Button title={t.car.scanAgain} onPress={() => { stopParent(); }} /> : null}
-      <LinkButton title={t.car.stop} danger onPress={leave.stop} />
+      <LinkButton title={t.car.stop} danger onPress={stop} />
     </Screen>
   );
 }

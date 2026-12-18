@@ -7,7 +7,7 @@
 // the camera off and on from afar; this phone's own panel stops car mode altogether.
 import InCallManager from 'react-native-incall-manager';
 import { countCameras, facingOf, openCamera, type Facing } from '../../src/client/lib/camera';
-import { DirectLink, NoNetworkError, type LinkState, type SeatStatus } from '../../src/client/lib/direct';
+import { DirectLink, NoNetworkError, whileNoNetwork, type LinkState, type SeatStatus } from '../../src/client/lib/direct';
 import { nextLight } from '../../src/client/lib/light';
 import { platform } from '../../src/client/lib/platform';
 import { keepAlive } from '../modules/keep-alive';
@@ -63,17 +63,22 @@ export class CarSeat {
     this.code = '';
     this.step = 'code';
     this.changed();
-    const l = new DirectLink('seat', {
-      state: (s: LinkState) => {
-        if (this.link !== l) return;
-        if (s === 'live') void this.goLive(l);
-        else if (s === 'lost') this.lost();
-      },
-      message: (m) => { if (this.link === l) this.onCommand(m); },
-    });
-    this.link = l;
+    let l: DirectLink | null = null;
+    const make = (): DirectLink => {
+      const link: DirectLink = new DirectLink('seat', {
+        state: (s: LinkState) => {
+          if (this.link !== link) return;
+          if (s === 'live') void this.goLive(link);
+          else if (s === 'lost') this.lost();
+        },
+        message: (m) => { if (this.link === link) this.onCommand(m); },
+      });
+      l?.close();
+      this.link = l = link;
+      return link;
+    };
     try {
-      const code = await l.offer();
+      const code = await whileNoNetwork(() => make().offer());
       if (this.link !== l) return;
       this.code = code;
     } catch (e) {

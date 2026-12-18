@@ -1,7 +1,7 @@
-import { Redirect, Stack } from 'expo-router';
-import { useCarActive } from '../../src/car-runtime';
+import { Stack } from 'expo-router';
+import { useCarGate } from '../../src/car-gate';
 
 export default function AuthLayout() {
-  if (useCarActive()) return <Redirect href="/car" />;
+  if (useCarGate()) return null;
   return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />;
 }

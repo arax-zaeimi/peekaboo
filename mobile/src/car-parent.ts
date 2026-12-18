@@ -6,7 +6,7 @@
 // the sound playing if the app is closed.
 import { Vibration } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
-import { DirectLink, NoNetworkError, type LinkState, type SeatStatus } from '../../src/client/lib/direct';
+import { DirectLink, NoNetworkError, whileNoNetwork, type LinkState, type SeatStatus } from '../../src/client/lib/direct';
 import { platform } from '../../src/client/lib/platform';
 import { keepAlive } from '../modules/keep-alive';
 
@@ -41,18 +41,23 @@ export class CarParent {
     InCallManager.start({ media: 'video' });
     InCallManager.setKeepScreenOn(true);
     InCallManager.setForceSpeakerphoneOn(true);
-    const l = new DirectLink('parent', {
-      state: (s: LinkState) => {
-        if (this.link !== l) return;
-        if (s === 'live') { this.step = 'live'; this.changed(); }
-        else if (s === 'lost') this.lost();
-      },
-      message: (m) => { if (this.link === l && m.type === 'status') this.onStatus(m as unknown as SeatStatus); },
-      stream: (rs) => { this.remote = rs; this.changed(); },
-    });
-    this.link = l;
+    let l: DirectLink | null = null;
+    const make = (): DirectLink => {
+      const link: DirectLink = new DirectLink('parent', {
+        state: (s: LinkState) => {
+          if (this.link !== link) return;
+          if (s === 'live') { this.step = 'live'; this.changed(); }
+          else if (s === 'lost') this.lost();
+        },
+        message: (m) => { if (this.link === link && m.type === 'status') this.onStatus(m as unknown as SeatStatus); },
+        stream: (rs) => { this.remote = rs; this.changed(); },
+      });
+      l?.close();
+      this.link = l = link;
+      return link;
+    };
     try {
-      this.answer = await l.answer(code);
+      this.answer = await whileNoNetwork(() => make().answer(code));
     } catch (e) {
       this.end();
       throw e instanceof NoNetworkError ? e : new Error('not-a-car-code');

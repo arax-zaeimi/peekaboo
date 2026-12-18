@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fpFromHex, fpTag, newCredentials } from '../src/client/lib/car-memory.js';
-import { codeFromCarQr, pack, readSdp, unpack, writeSdp } from '../src/client/lib/direct.js';
+import { codeFromCarQr, NoNetworkError, pack, readSdp, unpack, whileNoNetwork, writeSdp } from '../src/client/lib/direct.js';
 
 const FP = Array.from({ length: 32 }, (_, i) => ((i * 37 + 11) & 255).toString(16).padStart(2, '0').toUpperCase()).join(':');
 
@@ -73,6 +73,20 @@ describe('car mode codes', () => {
     const p = readSdp('offer', sdp);
     expect(p.candidates[0]).toBe('192.168.43.1:50100');
     expect(p.candidates).toHaveLength(8);
+  });
+
+  it('tries again while a phone lists no addresses, then gives up', async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const ok = whileNoNetwork(async () => { if (++n < 3) throw new NoNetworkError(); return 'code'; });
+      await vi.advanceTimersByTimeAsync(3100);
+      await expect(ok).resolves.toBe('code');
+      const never = expect(whileNoNetwork(async () => { throw new NoNetworkError(); })).rejects.toBeInstanceOf(NoNetworkError);
+      await vi.advanceTimersByTimeAsync(3100);
+      await never;
+      await expect(whileNoNetwork(async () => { throw new Error('other'); })).rejects.toThrow('other'); // other errors are not retried
+    } finally { vi.useRealTimers(); }
   });
 
   it('reads a Firefox answer with an mDNS address', () => {

@@ -346,3 +346,16 @@ export class QuickRefusedError extends Error {
 export class NoNetworkError extends Error {
   constructor() { super('no-network'); }
 }
+
+/**
+ * A phone that has only just started can list no addresses for a moment, even on Wi-Fi. Tries a
+ * few times (each with a new connection) before it is called "no network".
+ */
+export async function whileNoNetwork<T>(attempt: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await attempt(); } catch (e) {
+      if (!(e instanceof NoNetworkError) || i >= tries) throw e;
+      await new Promise((again) => setTimeout(again, 1500));
+    }
+  }
+}

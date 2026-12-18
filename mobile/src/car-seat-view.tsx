@@ -1,33 +1,27 @@
-import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { codeFromCarQr } from '../../../src/client/lib/direct';
-import { lightColor } from '../../../src/client/lib/light';
-import { startSeat, stopSeat, useCar } from '../../src/car-runtime';
-import type { CarSeat } from '../../src/car-seat';
-import { SERVER_ORIGIN } from '../../src/config';
-import { HoldButton } from '../../src/hold-button';
-import { errorText, Rich, useT } from '../../src/i18n';
-import { QrCode } from '../../src/qr-code';
-import { Scanner } from '../../src/scanner';
-import { Button, colors, ErrorText, Heading, LinkButton, Screen } from '../../src/ui';
+import { codeFromCarQr } from '../../src/client/lib/direct';
+import { lightColor } from '../../src/client/lib/light';
+import { startSeat, stopSeat, useCar } from './car-runtime';
+import type { CarSeat } from './car-seat';
+import { SERVER_ORIGIN } from './config';
+import { HoldButton } from './hold-button';
+import { errorText, Rich, useT } from './i18n';
+import { QrCode } from './qr-code';
+import { Scanner } from './scanner';
+import { Button, colors, ErrorText, Heading, LinkButton, Screen } from './ui';
 
-/** Car mode, on the phone that goes on the car seat. */
-export default function Seat() {
+/** Car mode, on the phone that goes on the car seat. `back`: the choice of phone; `done`: leave car mode. */
+export function SeatView({ back, done }: { back: () => void; done: () => void }) {
   const { seat } = useCar();
-  return seat ? <Running seat={seat} /> : <Start />;
+  const stop = () => { stopSeat(); done(); };
+  return seat ? <Running seat={seat} stop={stop} /> : <Start back={back} />;
 }
 
-function useLeave() {
-  const router = useRouter();
-  return { back: () => (router.canGoBack() ? router.back() : router.replace('/')), stop: () => { stopSeat(); router.replace('/'); } };
-}
-
-function Start() {
+function Start({ back }: { back: () => void }) {
   const t = useT();
-  const leave = useLeave();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
@@ -42,7 +36,7 @@ function Start() {
   };
   return (
     <Screen top>
-      <LinkButton title={t.common.back} onPress={leave.back} />
+      <LinkButton title={t.common.back} onPress={back} />
       <Heading title={t.car.seatTitle} sub={t.hub.carApp.intro} />
       <ErrorText text={error} />
       <Button title={busy ? t.car.starting : t.car.start} busy={busy} onPress={() => void go()} />
@@ -50,10 +44,9 @@ function Start() {
   );
 }
 
-function Running({ seat }: { seat: CarSeat }) {
+function Running({ seat, stop }: { seat: CarSeat; stop: () => void }) {
   const t = useT();
-  const leave = useLeave();
-  if (seat.step === 'live') return <Live seat={seat} stop={leave.stop} />;
+  if (seat.step === 'live') return <Live seat={seat} stop={stop} />;
   return (
     <Screen top>
       <Heading title={t.car.seatTitle} />
@@ -74,7 +67,7 @@ function Running({ seat }: { seat: CarSeat }) {
           <Button title={t.car.connectAgain} onPress={() => void seat.newCode()} />
         </>
       ) : null}
-      <LinkButton title={t.hub.carApp.stopCar} danger onPress={leave.stop} />
+      <LinkButton title={t.hub.carApp.stopCar} danger onPress={stop} />
     </Screen>
   );
 }
