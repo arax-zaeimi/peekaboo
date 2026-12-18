@@ -376,6 +376,7 @@ export const hubEn = {
 
   monitor: {
     title: 'Monitor',
+    photoSave: 'Tap a photo to save or share it.',
     screens: 'Baby screens',
     watch: 'Watch',
     turnOn: 'Turn it on to watch',
