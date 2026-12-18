@@ -2,7 +2,7 @@
 // Each parent picks which of these show on their phone, and in which order.
 import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, MoonIcon, PencilIcon, PlusIcon, ShieldCheckIcon, SlidersHorizontalIcon, SquareIcon, SunIcon, SyringeIcon } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ageOf, isTimed, sleepNeed, summarize, totalsOf, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
+import { ageOf, isPet, isTimed, sleepNeed, summarize, totalsOf, wakeWindow, type Baby, type Entry, type EntryType } from '../../shared/care';
 import type { ServerFeatures } from '../../shared/protocol';
 import { ColumnChart } from '@/components/charts';
 import { Segmented, SectionTitle, TypeIcon, TYPE_DOT } from '@/components/kit';
@@ -128,7 +128,7 @@ function ageText(t: ReturnType<typeof useT>, a: ReturnType<typeof ageOf>): strin
   return t.age(a.months);
 }
 
-function Quick({ type, label, onClick, active }: { type: EntryType; label: string; onClick: () => void; active?: boolean }) {
+export function Quick({ type, label, onClick, active }: { type: EntryType; label: string; onClick: () => void; active?: boolean }) {
   return (
     <button type="button" onClick={onClick}
       className={cn('bg-card shadow-soft focus-visible:ring-ring/50 flex flex-col items-center gap-2 rounded-2xl border px-1 py-3.5 text-sm font-bold transition-all outline-none hover:-translate-y-0.5 focus-visible:ring-[3px] active:translate-y-0',
@@ -140,7 +140,7 @@ function Quick({ type, label, onClick, active }: { type: EntryType; label: strin
 }
 
 /** "Last feed" and friends. Tapping one opens that record to change it. */
-function Since({ label, at, now, detail, raw, tone, onClick }: { label: string; at: number | null; now: number; detail?: string; raw?: boolean; tone: EntryType; onClick?: () => void }) {
+export function Since({ label, at, now, detail, raw, tone, onClick }: { label: string; at: number | null; now: number; detail?: string; raw?: boolean; tone: EntryType; onClick?: () => void }) {
   const t = useT();
   const mins = at ? Math.max(0, Math.round((now - at) / 60_000)) : 0;
   const body = (
@@ -157,7 +157,7 @@ function Since({ label, at, now, detail, raw, tone, onClick }: { label: string; 
 }
 
 /** Every record of one day, newest first. Arrows step back through earlier days, so any record can be found and changed. */
-function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; todays: Entry[] | null; open: (t: SheetTarget) => void }) {
+export function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; todays: Entry[] | null; open: (t: SheetTarget) => void }) {
   const t = useT();
   const lang = useLang();
   const [day, setDay] = useState(today);
@@ -173,7 +173,7 @@ function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; to
       : new Date(day).toLocaleDateString(lang === 'fa' ? 'fa-IR' : undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <section className="grid gap-3">
+    <section className="grid grid-cols-1 gap-3">
       <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => open({ type: 'note' })}><PlusIcon /> {t.hub.types.note}</Button>}>{t.hub.today.timeline}</SectionTitle>
       <div className="bg-card shadow-soft flex items-center gap-2 rounded-2xl border p-1.5">
         <Button size="icon" variant="ghost" aria-label={t.hub.today.prevDay} onClick={() => setDay(dayBefore(day))}><ChevronLeftIcon className="flip-rtl" /></Button>
@@ -187,7 +187,7 @@ function Timeline({ baby, today, todays, open }: { baby: Baby; today: number; to
           </ol>
           <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-xs"><PencilIcon className="size-3" /> {t.hub.today.editHint}</p>
         </>
-      ) : <p className="bg-card text-muted-foreground shadow-soft rounded-2xl border p-5 text-center">{isToday ? t.hub.today.empty : t.hub.today.emptyDay}</p>}
+      ) : <p className="bg-card text-muted-foreground shadow-soft rounded-2xl border p-5 text-center">{isToday ? (isPet(baby) ? t.hub.pets.log.emptyToday : t.hub.today.empty) : t.hub.today.emptyDay}</p>}
       {!isToday && <Button variant="outline" onClick={() => setDay(today)}>{t.hub.today.backToToday}</Button>}
     </section>
   );
@@ -260,7 +260,7 @@ function TimelineRow({ e, onClick }: { e: Entry; onClick: () => void }) {
   );
 }
 
-function Skeleton() {
+export function Skeleton() {
   return <div className="bg-muted h-40 animate-pulse rounded-2xl" />;
 }
 

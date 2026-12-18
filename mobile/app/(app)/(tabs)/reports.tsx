@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Baby } from '../../../../src/shared/care';
+import { isPet, type Baby } from '../../../../src/shared/care';
 import { addDays, periodRange, startOfDay, type PeriodKind } from '../../../../src/shared/periods';
 import { useEntries } from '../../../../src/client/lib/care-store';
 import { dayLabel, dayParts, detailRows, METRICS, metricInfo, periodDates, periodName, report, trendColumns, type Day, type Metric, type Report } from '../../../../src/client/lib/report';
 import { totalTiles } from '../../../../src/client/lib/total-tiles';
 import { ColumnChart } from '../../../src/charts';
 import { ForBaby } from '../../../src/for-baby';
+import { PetReports } from '../../../src/pet-reports';
 import { errorText, useFormat, useLang, useT } from '../../../src/i18n';
 import { useNow } from '../../../src/now';
 import { TotalGrid } from '../../../src/total-grid';
@@ -15,7 +16,7 @@ import { Card, colors, ErrorText, Heading, Loading, Segmented } from '../../../s
 
 /** Reports: totals for a day, a week or a month, a chart across the days, and each day's numbers. */
 export default function Reports() {
-  return <ForBaby>{(baby) => <ReportsFor baby={baby} />}</ForBaby>;
+  return <ForBaby>{(baby) => (isPet(baby) ? <PetReports baby={baby} /> : <ReportsFor baby={baby} />)}</ForBaby>;
 }
 
 function ReportsFor({ baby }: { baby: Baby }) {

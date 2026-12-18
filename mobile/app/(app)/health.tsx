@@ -1,20 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Baby, Entry } from '../../../src/shared/care';
+import { isPet, type Baby, type Entry } from '../../../src/shared/care';
 import { PROVINCE_NAMES, SCHEDULE_SOURCE, VACCINE_NAMES } from '../../../src/shared/care-content';
 import { deleteEntry, useEntries, useSaveEntry } from '../../../src/client/lib/care-store';
 import { describeEntry } from '../../../src/client/lib/describe';
 import { vaccinePlan, type PlannedVisit } from '../../../src/client/lib/vaccines';
 import { openLog } from '../../src/editing';
 import { ForBaby } from '../../src/for-baby';
+import { PetHealth } from '../../src/pet-health';
 import { errorText, useFormat, useLang, useT } from '../../src/i18n';
 import { tones } from '../../src/tones';
 import { Button, Card, colors, ErrorText, Heading, LinkButton } from '../../src/ui';
 
 /** Health: the province's vaccine schedule, medicine and temperature. */
 export default function Health() {
-  return <ForBaby>{(baby) => <HealthFor baby={baby} />}</ForBaby>;
+  return <ForBaby>{(baby) => (isPet(baby) ? <PetHealth baby={baby} /> : <HealthFor baby={baby} />)}</ForBaby>;
 }
 
 function HealthFor({ baby }: { baby: Baby }) {

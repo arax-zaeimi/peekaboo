@@ -13,7 +13,7 @@ export function ForBaby({ children }: { children: (baby: Baby) => ReactNode }) {
   if (!baby) return <Screen top><Text style={styles.body}>{t.hub.nav.addBaby}</Text></Screen>;
   return (
     <Screen top>
-      {babies.length > 1 ? <View style={styles.row}>{babies.map((b) => <Chip key={b.id} title={b.name} on={b.id === baby.id} onPress={() => selectBaby(b.id)} />)}</View> : null}
+      {babies.length > 1 ? <View style={styles.row}>{babies.map((b) => <Chip key={b.id} title={b.kind === 'pet' ? `🐾 ${b.name}` : b.name} on={b.id === baby.id} onPress={() => selectBaby(b.id)} />)}</View> : null}
       {children(baby)}
     </Screen>
   );

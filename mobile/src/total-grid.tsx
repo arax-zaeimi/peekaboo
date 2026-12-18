@@ -1,9 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { TileText } from '../../src/client/lib/total-tiles';
 import { colors } from './ui';
 
-/** The totals tiles: what was fed, pumped, slept and changed. */
-export function TotalGrid({ tiles }: { tiles: TileText[] }) {
+/** The totals tiles: what was fed, pumped, slept and changed (or, for a pet, eaten, walked and so on). */
+export function TotalGrid({ tiles }: { tiles: { key: string; label: string; value: string; sub?: string }[] }) {
   return (
     <View style={styles.tiles}>
       {tiles.map((x) => (

@@ -1,9 +1,10 @@
 // Smart insights: off until a parent turns them on, with a plain-language note on what is sent.
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ageOf, type Baby, type Insight } from '../../src/shared/care';
+import { ageOf, isPet, type Baby, type Insight } from '../../src/shared/care';
 import type { ServerFeatures } from '../../src/shared/protocol';
 import { api } from '../../src/client/lib/api';
+import { useBabies } from '../../src/client/lib/care-store';
 import type { Session } from '../../src/client/lib/session';
 import { errorText, useLang, useT } from './i18n';
 import { useSession } from './session';
@@ -11,6 +12,12 @@ import { Button, Card, colors, ErrorText } from './ui';
 
 const NONE: ServerFeatures = { google: false, ai: false, aiProvider: null };
 let known: ServerFeatures | null = null;
+
+/** The words for a baby, or for a pet: a pet's own text replaces what differs. */
+function useInsightText(baby?: Baby) {
+  const t = useT();
+  return baby && isPet(baby) ? { ...t.hub.insights, ...t.hub.pets.insights } : t.hub.insights;
+}
 
 /** What this server can do (whether smart insights are set up on it). Asked once. */
 export function useFeatures(): ServerFeatures {
@@ -23,13 +30,15 @@ export function useFeatures(): ServerFeatures {
 }
 
 /** Asks a parent to turn insights on, saying exactly what would be shared. */
-export function InsightOffer({ session, features }: { session: Session; features: ServerFeatures }) {
+export function InsightOffer({ session, features, baby }: { session: Session; features: ServerFeatures; baby?: Baby }) {
   const t = useT();
+  const I = useInsightText(baby);
+  const { babies } = useBabies();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const settings = session.me.settings;
   if (!settings) return null;
-  if (!features.ai) return <Text style={styles.sub}>{t.hub.insights.notSetUp}</Text>;
+  if (!features.ai) return <Text style={styles.sub}>{I.notSetUp}</Text>;
   const turnOn = async () => {
     setBusy(true);
     setError('');
@@ -38,9 +47,10 @@ export function InsightOffer({ session, features }: { session: Session; features
   };
   return (
     <View style={styles.gap}>
-      {t.hub.insights.consent.map((c) => <Text key={c} style={styles.sub}>• {c}</Text>)}
+      {I.consent.map((c) => <Text key={c} style={styles.sub}>• {c}</Text>)}
+      {!baby && babies?.some(isPet) ? <Text style={styles.sub}>• {t.hub.pets.insights.consentPets}</Text> : null}
       <ErrorText text={error} />
-      <Button title={t.hub.insights.turnOn} busy={busy} onPress={() => void turnOn()} />
+      <Button title={I.turnOn} busy={busy} onPress={() => void turnOn()} />
     </View>
   );
 }
@@ -48,6 +58,7 @@ export function InsightOffer({ session, features }: { session: Session; features
 /** Today's insights for a baby. The server keeps one per day, so opening this again costs nothing. */
 export function InsightCard({ baby, compact }: { baby: Baby; compact?: boolean }) {
   const t = useT();
+  const I = useInsightText(baby);
   const lang = useLang();
   const session = useSession();
   const features = useFeatures();
@@ -68,9 +79,9 @@ export function InsightCard({ baby, compact }: { baby: Baby; compact?: boolean }
   if (!on) {
     if (compact) return null;
     return (
-      <Card title={t.hub.insights.title}>
-        <Text style={styles.body}>{t.hub.insights.offBody}</Text>
-        <InsightOffer session={session} features={features} />
+      <Card title={I.title}>
+        <Text style={styles.body}>{I.offBody}</Text>
+        <InsightOffer session={session} features={features} baby={baby} />
       </Card>
     );
   }
@@ -79,14 +90,14 @@ export function InsightCard({ baby, compact }: { baby: Baby; compact?: boolean }
     .filter(([, items]) => items.length && !(compact && items === insight.watch)) : [];
 
   return (
-    <Card title={t.hub.insights.title}>
-      <Text style={styles.sub}>{t.hub.insights.sub(t.age(ageOf(baby.birthDate).months))}</Text>
-      {busy && !insight ? <Text style={styles.sub}>{t.hub.insights.thinking}</Text> : null}
+    <Card title={I.title}>
+      <Text style={styles.sub}>{I.sub(t.age(ageOf(baby.birthDate).months))}</Text>
+      {busy && !insight ? <Text style={styles.sub}>{I.thinking}</Text> : null}
       <ErrorText text={error} />
-      {error && !insight ? <Button title={t.hub.insights.get} variant="outline" onPress={() => void load()} /> : null}
+      {error && !insight ? <Button title={I.get} variant="outline" onPress={() => void load()} /> : null}
       {(compact ? groups.slice(0, 2) : groups).map(([k, items]) => (
         <View key={k} style={[styles.group, k === 'watch' && styles.watch]}>
-          <Text style={[styles.groupTitle, k === 'watch' && { color: '#d9534f' }]}>{t.hub.insights[k]}</Text>
+          <Text style={[styles.groupTitle, k === 'watch' && { color: '#d9534f' }]}>{I[k]}</Text>
           {(compact ? items.slice(0, 2) : items).map((x, i) => (
             <View key={i} style={styles.item}>
               <View style={styles.bullet} />
@@ -97,8 +108,8 @@ export function InsightCard({ baby, compact }: { baby: Baby; compact?: boolean }
       ))}
       {insight && !compact ? (
         <>
-          <Text style={styles.sub}>{t.hub.insights.disclaimer} · {t.hub.insights.by(insight.provider)}</Text>
-          <Button title={t.hub.insights.refresh} variant="outline" busy={busy} onPress={() => void load(true)} />
+          <Text style={styles.sub}>{I.disclaimer} · {I.by(insight.provider)}</Text>
+          <Button title={I.refresh} variant="outline" busy={busy} onPress={() => void load(true)} />
         </>
       ) : null}
     </Card>
@@ -107,6 +118,7 @@ export function InsightCard({ baby, compact }: { baby: Baby; compact?: boolean }
 
 export function AskBox({ baby }: { baby: Baby }) {
   const t = useT();
+  const I = useInsightText(baby);
   const lang = useLang();
   const session = useSession();
   const features = useFeatures();
@@ -123,17 +135,17 @@ export function AskBox({ baby }: { baby: Baby }) {
     setBusy(false);
   };
   return (
-    <Card title={t.hub.insights.ask}>
-      <TextInput value={q} onChangeText={setQ} maxLength={500} multiline placeholder={t.hub.insights.askPlaceholder} placeholderTextColor={colors.muted} accessibilityLabel={t.hub.insights.ask} style={styles.input} />
-      <Button title={t.hub.insights.askButton} busy={busy} disabled={q.trim().length < 3} onPress={() => void submit()} />
-      <Text style={styles.sub}>{t.hub.insights.askNote}</Text>
+    <Card title={I.ask}>
+      <TextInput value={q} onChangeText={setQ} maxLength={500} multiline placeholder={I.askPlaceholder} placeholderTextColor={colors.muted} accessibilityLabel={I.ask} style={styles.input} />
+      <Button title={I.askButton} busy={busy} disabled={q.trim().length < 3} onPress={() => void submit()} />
+      <Text style={styles.sub}>{I.askNote}</Text>
       <ErrorText text={error} />
       {answer ? (
         <View style={styles.gap}>
           <Text style={[styles.sub, { fontWeight: '600' }]}>“{answer.q}”</Text>
-          {answer.urgent ? <Text style={styles.urgent}>{t.hub.insights.urgent}</Text> : null}
+          {answer.urgent ? <Text style={styles.urgent}>{I.urgent}</Text> : null}
           <Text style={styles.body}>{answer.answer}</Text>
-          <Text style={styles.sub}>{t.hub.insights.disclaimer}</Text>
+          <Text style={styles.sub}>{I.disclaimer}</Text>
         </View>
       ) : null}
     </Card>

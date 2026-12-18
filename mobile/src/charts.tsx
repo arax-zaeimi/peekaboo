@@ -1,10 +1,10 @@
-// The two charts for the phone: a column chart across days and the WHO growth chart. The numbers
+// The charts for the phone: a column chart across days, the WHO growth chart and a pet's weight over time. The numbers
 // come from ../../src/client/lib/chart-math (the web app draws the same ones); this file only draws.
 // There is no hover on a phone, so tapping a column or a point shows its value under the chart.
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { bandPath, columnLayout, columnPath, growthScale, linePath, type Column, type Curve, type GrowthPoint } from '../../src/client/lib/chart-math';
+import { bandPath, columnLayout, columnPath, growthScale, linePath, timePath, timeScale, type Column, type Curve, type GrowthPoint, type TimePoint } from '../../src/client/lib/chart-math';
 import { colors } from './ui';
 
 const AXIS = '#9a99a8';
@@ -101,6 +101,44 @@ export function GrowthChart({ curves, points, unit, maxMonths, title, color, hei
             <G key={i}>
               <Circle cx={x(p.months)} cy={y(p.value)} r={shown === i ? 6 : 4.5} fill={colors.primary} stroke={colors.card} strokeWidth={2} />
               <Circle cx={x(p.months)} cy={y(p.value)} r={18} fill="transparent" onPress={() => setPick(pick === i ? null : i)} />
+            </G>
+          ))}
+          <SvgText x={left} y={top - 2} fontSize={10} fill={AXIS}>{unit}</SvgText>
+        </Svg>
+      ) : null}
+      {points[shown] ? <Text style={styles.tip}>{points[shown]!.tip}</Text> : null}
+    </View>
+  );
+}
+
+/** A pet's weight over time: one line and its weigh-ins, with the date axis ending today. */
+export function WeightChart({ points, unit, title, dateLabel, now, color, height = 240 }: {
+  points: TimePoint[]; unit: string; title: string; dateLabel: (at: number) => string; now: number; color: string; height?: number;
+}) {
+  const [width, size] = useWidth();
+  const [pick, setPick] = useState<number | null>(null);
+  const sc = timeScale(points, now, width, height);
+  const { left, top, plotW, x, y, yTicks, xTicks } = sc;
+  const shown = pick ?? points.length - 1;
+
+  return (
+    <View {...size} accessibilityLabel={title}>
+      {width > 0 && points.length > 0 ? (
+        <Svg width={width} height={height}>
+          {yTicks.map((v) => (
+            <G key={v}>
+              <Line x1={left} x2={left + plotW} y1={y(v)} y2={y(v)} stroke={colors.border} strokeWidth={1} />
+              <SvgText x={left - 6} y={y(v) + 4} textAnchor="end" fontSize={10} fill={AXIS}>{v}</SvgText>
+            </G>
+          ))}
+          {xTicks.map((at, i) => (
+            <SvgText key={i} x={x(at)} y={height - 8} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'} fontSize={10} fill={AXIS}>{dateLabel(at)}</SvgText>
+          ))}
+          {points.length > 1 ? <Path d={timePath(points, sc)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : null}
+          {points.map((p, i) => (
+            <G key={i}>
+              <Circle cx={x(p.at)} cy={y(p.value)} r={shown === i ? 6 : 4.5} fill={color} stroke={colors.card} strokeWidth={2} />
+              <Circle cx={x(p.at)} cy={y(p.value)} r={18} fill="transparent" onPress={() => setPick(pick === i ? null : i)} />
             </G>
           ))}
           <SvgText x={left} y={top - 2} fontSize={10} fill={AXIS}>{unit}</SvgText>

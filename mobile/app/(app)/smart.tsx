@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
+import { isPet } from '../../../src/shared/care';
 import { api } from '../../../src/client/lib/api';
+import { useBabies } from '../../../src/client/lib/care-store';
 import { errorText, useT } from '../../src/i18n';
 import { InsightOffer, useFeatures } from '../../src/insights';
 import { useSession } from '../../src/session';
@@ -13,6 +15,7 @@ export default function Smart() {
   const router = useRouter();
   const session = useSession();
   const features = useFeatures();
+  const { babies } = useBabies();
   const settings = session.me.settings;
   const [error, setError] = useState('');
   const toggle = async (on: boolean) => {
@@ -33,6 +36,7 @@ export default function Smart() {
             </View>
             {features.aiProvider ? <Text style={styles.sub}>{t.hub.settings.smartProvider(features.aiProvider)}</Text> : null}
             {t.hub.insights.consent.map((c) => <Text key={c} style={styles.sub}>• {c}</Text>)}
+            {babies?.some(isPet) ? <Text style={styles.sub}>• {t.hub.pets.insights.consentPets}</Text> : null}
           </>
         ) : <InsightOffer session={session} features={features} />}
         <ErrorText text={error} />

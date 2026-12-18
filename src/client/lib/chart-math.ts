@@ -100,3 +100,44 @@ export function linePath(pts: Pt[], s: Pick<GrowthScale, 'x' | 'y'>): string {
 export function bandPath(a: Curve, b: Curve, s: Pick<GrowthScale, 'x' | 'y'>): string {
   return `${linePath(a.points, s)} ${b.points.slice().reverse().map((p) => `L${s.x(p.months).toFixed(1)},${s.y(p.value).toFixed(1)}`).join(' ')} Z`;
 }
+
+// ---------- a measurement over time (a pet's weight) ----------
+export interface TimePoint { at: number; value: number; tip: string }
+
+export interface TimeScale {
+  left: number;
+  top: number;
+  plotW: number;
+  plotH: number;
+  x: (at: number) => number;
+  y: (value: number) => number;
+  yTicks: number[];
+  /** A few evenly spaced moments for the axis, from the first weigh-in to now. */
+  xTicks: number[];
+}
+
+/** Scales that fit weigh-ins into a box of this size. The time axis covers at least 60 days and ends today. */
+export function timeScale(points: { at: number; value: number }[], now: number, width: number, height: number): TimeScale {
+  const left = 38, right = 14, top = 12, bottom = 26;
+  const DAY = 86_400_000;
+  const end = Math.max(now, ...points.map((p) => p.at));
+  const start = Math.min(end - 60 * DAY, ...points.map((p) => p.at));
+  const lo = Math.min(...points.map((p) => p.value)), hi = Math.max(...points.map((p) => p.value));
+  const pad = Math.max((hi - lo) * 0.15, hi * 0.03);
+  const yMin = Math.max(0, Math.floor((lo - pad) * 10) / 10), yMax = Math.ceil((hi + pad) * 10) / 10;
+  const plotW = Math.max(0, width - left - right), plotH = height - top - bottom;
+  const span = yMax - yMin;
+  const step = span > 40 ? 10 : span > 16 ? 5 : span > 8 ? 2 : span > 4 ? 1 : span > 2 ? 0.5 : span > 1 ? 0.2 : 0.1;
+  const yTicks: number[] = [];
+  for (let v = Math.ceil(yMin / step) * step; v <= yMax + 1e-9; v += step) yTicks.push(Math.round(v * 100) / 100);
+  const xTicks = [0, 1, 2, 3].map((i) => start + ((end - start) * i) / 3);
+  return {
+    left, top, plotW, plotH, yTicks, xTicks,
+    x: (at) => left + ((at - start) / (end - start)) * plotW,
+    y: (v) => top + plotH - ((v - yMin) / (yMax - yMin || 1)) * plotH,
+  };
+}
+
+export function timePath(points: { at: number; value: number }[], s: Pick<TimeScale, 'x' | 'y'>): string {
+  return points.map((p, i) => `${i ? 'L' : 'M'}${s.x(p.at).toFixed(1)},${s.y(p.value).toFixed(1)}`).join(' ');
+}

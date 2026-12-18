@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { isPet } from '../../../../src/shared/care';
 import { unconfirmed } from '../../../../src/client/lib/approvals';
+import { useBabies } from '../../../../src/client/lib/care-store';
 import { Approvals } from '../../../src/approvals';
 import { Rich, useT } from '../../../src/i18n';
 import { useSession } from '../../../src/session';
@@ -12,6 +14,7 @@ export default function Monitor() {
   const router = useRouter();
   const session = useSession();
   const babies = session.devices.filter((d) => d.role === 'baby');
+  const { babies: members } = useBabies();
 
   return (
     <Screen top>
@@ -22,6 +25,12 @@ export default function Monitor() {
           <Text style={styles.warnTitle}>{t.hub.monitor.untrustedTitle}</Text>
           <Text style={styles.body}>{t.hub.monitor.untrustedBody}</Text>
           <Button title={t.hub.monitor.scan} onPress={() => router.push('/connect')} />
+        </View>
+      ) : null}
+      {members?.some(isPet) ? (
+        <View style={styles.tip}>
+          <Text style={styles.warnTitle}>{t.hub.pets.cam.title}</Text>
+          <Text style={styles.body}>{t.hub.pets.cam.body}</Text>
         </View>
       ) : null}
       <View style={styles.section}>
@@ -60,5 +69,6 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
   meta: { fontSize: 13, color: colors.muted },
   warn: { gap: 8, backgroundColor: '#fff6e5', borderWidth: 1, borderColor: '#e0a33a88', borderRadius: 16, padding: 14 },
+  tip: { gap: 6, backgroundColor: '#6a5bd014', borderWidth: 1, borderColor: '#6a5bd033', borderRadius: 16, padding: 14 },
   warnTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
 });

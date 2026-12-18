@@ -1,5 +1,6 @@
 // English text for accounts, the baby log, health, growth, insights, guests and settings.
 // hub-fa.ts must provide the same keys (checked by the type system).
+import { petsEn } from './pets-en';
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 const ord = (k: number) => {
@@ -18,6 +19,7 @@ const dur = (min: number) => {
 export const hubEn = {
   dur,
   ord,
+  pets: petsEn,
 
   auth: {
     headline: 'Everything for your baby, in one calm place.',
@@ -100,14 +102,15 @@ export const hubEn = {
     health: 'Health',
     settings: 'Settings',
     menu: 'Menu',
-    switchBaby: 'Switch baby',
-    addBaby: 'Add a baby',
+    switchBaby: 'Switch baby or pet',
+    addBaby: 'Add a baby or pet',
     offline: 'Reconnecting…',
   },
 
   types: {
     feed: 'Feed', pump: 'Pump', sleep: 'Sleep', diaper: 'Diaper', growth: 'Growth', temp: 'Temperature',
     med: 'Medicine', milestone: 'Milestone', vaccine: 'Vaccine', note: 'Note',
+    meal: 'Meal', water: 'Water', potty: 'Bathroom', walk: 'Walk', symptom: 'Symptom', weight: 'Weight', shot: 'Shot', vet: 'Vet visit', groom: 'Grooming',
   } as Record<string, string>,
 
   today: {
@@ -431,7 +434,7 @@ export const hubEn = {
     title: 'Settings',
     account: 'Account',
     family: 'Family & security',
-    babies: 'Babies',
+    babies: 'Babies and pets',
     smart: 'Smart insights',
     language: 'Language',
     data: 'Your data',
@@ -498,12 +501,12 @@ export const hubEn = {
     removeTitle: (name: string) => `Remove ${name}?`,
     removeBody: 'It is disconnected at once and has to be set up again to be used.',
     guests: 'Shared views',
-    babiesBody: 'Each baby has their own log, growth chart and vaccine schedule.',
+    babiesBody: 'Each baby or pet has their own log, health records and schedule.',
     editBaby: 'Edit',
-    addBaby: 'Add a baby',
-    deleteBaby: 'Delete baby',
+    addBaby: 'Add a baby or pet',
+    deleteBaby: 'Delete',
     deleteBabyTitle: (name: string) => `Delete ${name}’s records?`,
-    deleteBabyBody: 'Every record for this baby is erased for good, for the whole family.',
+    deleteBabyBody: 'Every record for this baby or pet is erased for good, for the whole family.',
     smartBody: 'Personal tips and answers from an AI model, based on an anonymous summary of your log.',
     smartOn: 'Smart insights are on',
     smartProvider: (p: string) => `Provider: ${p === 'anthropic' ? 'Anthropic (Claude)' : 'OpenAI (ChatGPT)'}`,

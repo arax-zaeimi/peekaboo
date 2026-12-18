@@ -1,16 +1,15 @@
 import { finish } from '../../src/auth';
-import { BabyForm } from '../../src/baby-form';
+import { MemberForm } from '../../src/member-form';
 import { useT } from '../../src/i18n';
-import { Heading, Screen } from '../../src/ui';
+import { Screen } from '../../src/ui';
 
-/** The first baby: needed once, when an account has no family yet. */
+/** The first baby or pet: needed once, when an account has no family yet. */
 export default function Baby() {
   const t = useT();
   const a = t.hub.auth;
   return (
     <Screen>
-      <Heading title={a.babyTitle} sub={a.babySub} />
-      <BabyForm submitLabel={a.start} onSubmit={(baby) => finish(t, baby)} />
+      <MemberForm headings submitLabel={a.start} onSubmit={(baby) => finish(t, baby)} />
     </Screen>
   );
 }

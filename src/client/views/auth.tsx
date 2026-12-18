@@ -4,20 +4,19 @@ import {
   TabletIcon, UserPlusIcon, VideoIcon,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { PROVINCES, type BabyProfile, type Province, type Sex } from '../../shared/care';
-import { PROVINCE_NAMES } from '../../shared/care-content';
-import { CodeInput, Field, PasswordInput, Segmented } from '@/components/kit';
+import type { BabyProfile } from '../../shared/care';
+import { CodeInput, Field, PasswordInput } from '@/components/kit';
 import { LanguageSwitch } from '@/components/language';
 import { Logo } from '@/components/logo';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Rich, useLang, useT } from '@/i18n';
+import { Rich, useT } from '@/i18n';
 import { api, type Ticket } from '@/lib/api';
 import { errorText, guessDeviceName } from '@/lib/device';
 import { completeSignIn } from '@/lib/sign-in';
+import { MemberForm } from './member-form';
 import { cn } from '@/lib/utils';
 
 export type AuthStep = 'welcome' | 'signup' | 'signin' | 'two-step' | 'recover' | 'baby' | 'finishing';
@@ -381,63 +380,14 @@ export function RecoveryCodeBox({ code }: { code: string }) {
   );
 }
 
-// ---------- the first baby ----------
+// ---------- the first baby or pet ----------
 function FirstBaby({ error, onDone }: { error?: string; onDone: (b: BabyProfile) => void }) {
   const t = useT();
   return (
     <AuthShell>
-      <Heading title={t.hub.auth.babyTitle} sub={t.hub.auth.babySub} />
       <ErrorBox text={error ?? ''} />
-      <BabyForm submitLabel={t.hub.auth.start} onSubmit={async (b) => onDone(b)} />
+      <MemberForm headings submitLabel={t.hub.auth.start} onSubmit={async (b) => onDone(b)} />
     </AuthShell>
-  );
-}
-
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-/** A baby's profile: used for the first baby, adding another, and editing. */
-export function BabyForm({ initial, submitLabel, onSubmit }: { initial?: BabyProfile; submitLabel: string; onSubmit: (b: BabyProfile) => Promise<void> }) {
-  const t = useT();
-  const lang = useLang();
-  const [name, setName] = useState(initial?.name ?? '');
-  const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '');
-  const [sex, setSex] = useState<Sex | 'none'>(initial ? initial.sex ?? 'none' : 'none');
-  const [province, setProvince] = useState<Province | ''>(initial ? initial.province ?? '' : '');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr('');
-    try { await onSubmit({ name: name.trim(), birthDate, sex: sex === 'none' ? null : sex, province: province || null }); }
-    catch (ex) { setErr(errorText(ex)); }
-    setBusy(false);
-  };
-  return (
-    <form onSubmit={submit} className="grid gap-5">
-      <Field label={t.hub.auth.babyName} htmlFor="bname">
-        <Input id="bname" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoComplete="off" />
-      </Field>
-      <Field label={t.hub.auth.birthDate} htmlFor="bdate">
-        <Input id="bdate" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="2015-01-01" max={today()} required />
-      </Field>
-      <Field label={t.hub.auth.sex} help={t.hub.auth.sexHelp}>
-        <Segmented label={t.hub.auth.sex} value={sex} onChange={setSex} options={[
-          { value: 'girl', label: t.hub.auth.girl }, { value: 'boy', label: t.hub.auth.boy }, { value: 'none', label: t.hub.auth.notSay },
-        ]} />
-      </Field>
-      <Field label={t.hub.auth.province} htmlFor="prov" help={t.hub.auth.provinceHelp}>
-        <NativeSelect id="prov" value={province} onChange={(e) => setProvince(e.target.value as Province | '')}>
-          <option value="">{t.hub.auth.noProvince}</option>
-          {PROVINCES.map((p) => <option key={p} value={p}>{PROVINCE_NAMES[p][lang]}</option>)}
-        </NativeSelect>
-      </Field>
-      <ErrorBox text={err} />
-      <Button size="xl" type="submit" disabled={busy}>{submitLabel}</Button>
-    </form>
   );
 }
 

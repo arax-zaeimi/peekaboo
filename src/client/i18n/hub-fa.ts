@@ -1,6 +1,7 @@
 // متن فارسی حساب‌ها، دفترچهٔ کودک، سلامت، رشد، پیشنهادها، مهمان‌ها و تنظیمات.
 // Persian, written for Iranian families in Canada (often with grandparents watching), not word for word.
 import type { HubMessages } from './hub-en';
+import { petsFa } from './pets-fa';
 
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const n = (x: number | string) => String(x).replace(/[0-9]/g, (d) => FA[Number(d)]!);
@@ -13,6 +14,7 @@ const dur = (min: number) => {
 const ord = (k: number) => `صدک ${n(Math.round(k))}`;
 
 export const hubFa: HubMessages = {
+  pets: petsFa,
   dur,
   ord,
 
@@ -97,14 +99,15 @@ export const hubFa: HubMessages = {
     health: 'سلامت',
     settings: 'تنظیمات',
     menu: 'منو',
-    switchBaby: 'عوض کردن کودک',
-    addBaby: 'افزودن کودک',
+    switchBaby: 'عوض کردن کودک یا حیوان',
+    addBaby: 'افزودن کودک یا حیوان',
     offline: 'در حال اتصال دوباره…',
   },
 
   types: {
     feed: 'شیر', pump: 'دوشیدن شیر', sleep: 'خواب', diaper: 'پوشک', growth: 'قد و وزن', temp: 'تب',
     med: 'دارو', milestone: 'مرحلهٔ رشد', vaccine: 'واکسن', note: 'یادداشت',
+    meal: 'غذا', water: 'آب', potty: 'دستشویی', walk: 'پیاده‌روی', symptom: 'نشانهٔ بیماری', weight: 'وزن', shot: 'واکسن', vet: 'دامپزشک', groom: 'نظافت',
   },
 
   today: {
@@ -428,7 +431,7 @@ export const hubFa: HubMessages = {
     title: 'تنظیمات',
     account: 'حساب',
     family: 'خانواده و امنیت',
-    babies: 'کودکان',
+    babies: 'کودکان و حیوانات',
     smart: 'پیشنهادهای هوشمند',
     language: 'زبان',
     data: 'اطلاعات شما',
@@ -495,12 +498,12 @@ export const hubFa: HubMessages = {
     removeTitle: (name) => `${name} حذف شود؟`,
     removeBody: 'فوراً قطع می‌شود و برای استفادهٔ دوباره باید از نو راه‌اندازی شود.',
     guests: 'تماشای اشتراکی',
-    babiesBody: 'هر کودک ثبت‌ها، نمودار رشد و برنامهٔ واکسن خودش را دارد.',
+    babiesBody: 'هر کودک یا حیوان ثبت‌ها، سلامت و برنامهٔ خودش را دارد.',
     editBaby: 'ویرایش',
-    addBaby: 'افزودن کودک',
-    deleteBaby: 'حذف کودک',
+    addBaby: 'افزودن کودک یا حیوان',
+    deleteBaby: 'حذف',
     deleteBabyTitle: (name) => `ثبت‌های ${name} حذف شود؟`,
-    deleteBabyBody: 'همهٔ ثبت‌های این کودک برای همیشه و برای همهٔ خانواده پاک می‌شود.',
+    deleteBabyBody: 'همهٔ ثبت‌های این کودک یا حیوان برای همیشه و برای همهٔ خانواده پاک می‌شود.',
     smartBody: 'نکته‌ها و پاسخ‌های شخصی از یک مدل هوش مصنوعی، بر پایهٔ خلاصه‌ای بی‌نام از ثبت‌های شما.',
     smartOn: 'پیشنهادهای هوشمند روشن است',
     smartProvider: (p) => `ارائه‌دهنده: ${p === 'anthropic' ? 'Anthropic (Claude)' : 'OpenAI (ChatGPT)'}`,
