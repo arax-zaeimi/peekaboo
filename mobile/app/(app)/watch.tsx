@@ -1,6 +1,8 @@
+import { File, Paths } from 'expo-file-system';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
 import { RTCView } from 'react-native-webrtc';
 import type { BabyCommand, BabyStatus, Mode } from '../../../src/shared/protocol';
@@ -16,6 +18,7 @@ const AMBIENT = ['noise', 'heart', 'lullaby'] as const;
 const DEFAULT_THRESHOLDS: Thresholds = { sound: 60, motion: 25 };
 
 interface LogEntry { at: Date; kind: AlertKind; urgent: boolean }
+interface Photo { uri: string; at: Date }
 
 /** Watching one baby screen live: video and sound straight from the baby screen, end to end encrypted. */
 export default function Watch() {
@@ -38,6 +41,9 @@ export default function Watch() {
   const thRef = useRef(th);
   thRef.current = th;
   const [error, setError] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [snapping, setSnapping] = useState(false);
+  const [age, setAge] = useState<number | null>(null);
 
   const alertNow = useCallback((kind: AlertKind, quiet = false) => {
     setLog((l) => [{ at: new Date(), kind, urgent: !quiet }, ...l].slice(0, 30));
@@ -83,7 +89,24 @@ export default function Watch() {
     call.current?.setTalk(on).catch(() => { setTalking(false); setError(t.watch.micError); });
   };
 
+  // Full quality from the baby screen's own camera, kept in the app's cache until the phone clears it.
+  const takePhoto = async () => {
+    if (snapping) return;
+    setSnapping(true);
+    setError('');
+    const bytes = await call.current?.requestPhoto(10_000);
+    setSnapping(false);
+    if (!bytes) { setError(t.watch.photoFailed); return; }
+    const at = new Date();
+    const file = new File(Paths.cache, `peekaboo-${at.getTime()}.jpg`);
+    file.create();
+    file.write(bytes);
+    setPhotos((list) => [{ uri: file.uri, at }, ...list].slice(0, 30));
+  };
+  const sharePhoto = (p: Photo) => { void Sharing.shareAsync(p.uri, { mimeType: 'image/jpeg', dialogTitle: t.watch.share }).catch(() => {}); };
+
   const live = state === 'live';
+  const months = age ?? st?.months ?? 2;
   const nameOf = (other: string) => session.device(other)?.name ?? t.watch.someone;
   const also = (st?.watching ?? []).filter((other) => other !== session.identity.id).map(nameOf);
   const shownBy = st?.showingParentId && st.showingParentId !== session.identity.id ? nameOf(st.showingParentId) : '';
@@ -119,6 +142,7 @@ export default function Watch() {
         {(st?.cameras ?? 0) > 1 ? (
           <Chip title={t.watch.tools.switchCamera} disabled={!live} onPress={() => send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} />
         ) : null}
+        <Chip title={snapping ? '…' : t.watch.tools.photo} disabled={!live || snapping} onPress={() => void takePhoto()} />
         <Chip title={t.watch.tools.night} on={!!st?.night} disabled={!live} onPress={() => send({ type: 'night', on: !st?.night })} />
         <Chip title={t.watch.tools.light} on={light > 0} disabled={!live} onPress={() => send({ type: 'light', level: light ? 0 : START_LIGHT })} />
       </ScrollView>
@@ -128,6 +152,19 @@ export default function Watch() {
         <Card title={t.watch.light.title}>
           <Stepper value={light} shown={f.digits(t.watch.light.percent(light))} min={1} max={100} step={5} label={t.watch.light.aria} onChange={(level) => send({ type: 'light', level })} />
           <Text style={styles.note}>{t.watch.light.hint}</Text>
+        </Card>
+      ) : null}
+
+      {photos.length > 0 ? (
+        <Card title={t.watch.photos}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tools}>
+            {photos.map((p) => (
+              <Pressable key={p.uri} accessibilityRole="button" accessibilityLabel={t.watch.photoAlt(f.timeOfDay(p.at))} onPress={() => sharePhoto(p)}>
+                <Image source={{ uri: p.uri }} style={styles.thumb} />
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Text style={styles.note}>{t.hub.monitor.photoSave}</Text>
         </Card>
       ) : null}
 
@@ -151,6 +188,9 @@ export default function Watch() {
         {st && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) ? (
           <Button title={t.watch.tenMore} variant="outline" onPress={() => send({ type: 'extend' })} />
         ) : null}
+
+        <Text style={styles.label}>{t.babySetup.ageTitle}</Text>
+        <Stepper value={months} shown={t.age(months)} min={0} max={36} step={1} disabled={!st} label={t.babySetup.ageAria} onChange={(m) => { setAge(m); send({ type: 'age', months: m }); setTimeout(() => setAge(null), 1500); }} />
 
         <Text style={styles.sectionTitle}>{t.watch.soundsTitle}</Text>
         <View style={styles.row}>
@@ -219,5 +259,6 @@ const styles = StyleSheet.create({
   logRow: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, gap: 2 },
   logUrgent: { borderColor: '#5a4fd166', backgroundColor: '#5a4fd10d' },
   logHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  thumb: { width: 96, height: 72, borderRadius: 10, backgroundColor: '#000' },
   logTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
 });

@@ -248,7 +248,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
     setFlash(true);
     setTimeout(() => setFlash(false), 180);
     // Full quality from the baby screen's own camera; if that doesn't arrive, a still of the video here.
-    let blob = await call.current?.requestPhoto(10_000);
+    const bytes = await call.current?.requestPhoto(10_000);
+    let blob: Blob | null | undefined = bytes && new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' });
     if (!blob) {
       const v = feed.current;
       if (v && v.videoWidth >= 16) {

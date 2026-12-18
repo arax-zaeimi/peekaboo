@@ -65,7 +65,7 @@ export class ParentCall {
   private cam: MediaStream | null = null;
   private talking = false;
   private closed = false;
-  private photos = new Map<string, { parts: (Uint8Array | undefined)[]; done: (b: Blob) => void }>();
+  private photos = new Map<string, { parts: (Uint8Array | undefined)[]; done: (b: Uint8Array) => void }>();
   showing = false;
   state: CallState = 'connecting';
 
@@ -197,10 +197,10 @@ export class ParentCall {
   }
 
   /**
-   * Asks the baby screen for a full-quality photo from its own camera. It arrives over the
-   * encrypted data channel only. Resolves null if it doesn't come in time.
+   * Asks the baby screen for a full-quality photo (JPEG bytes) from its own camera. It arrives
+   * over the encrypted data channel only. Resolves null if it doesn't come in time.
    */
-  requestPhoto(timeoutMs = 6000): Promise<Blob | null> {
+  requestPhoto(timeoutMs = 6000): Promise<Uint8Array | null> {
     const id = randomId(9);
     return new Promise((resolve) => {
       const timer = setTimeout(() => { this.photos.delete(id); resolve(null); }, timeoutMs);
@@ -216,7 +216,11 @@ export class ParentCall {
     p.parts.length = m.n;
     if ([...p.parts].every(Boolean)) {
       this.photos.delete(m.id);
-      p.done(new Blob(p.parts as Uint8Array<ArrayBuffer>[], { type: 'image/jpeg' }));
+      const parts = p.parts as Uint8Array[];
+      const bytes = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+      let at = 0;
+      for (const x of parts) { bytes.set(x, at); at += x.length; }
+      p.done(bytes);
     }
   }
 

@@ -373,6 +373,7 @@ export const hubFa: HubMessages = {
 
   monitor: {
     title: 'دوربین',
+    photoSave: 'برای ذخیره یا فرستادن عکس، رویش بزنید.',
     screens: 'صفحه‌های کودک',
     watch: 'تماشا',
     turnOn: 'برای تماشا روشنش کنید',
