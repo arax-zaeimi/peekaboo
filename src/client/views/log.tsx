@@ -11,40 +11,20 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { digits, t as msg, useT, type Messages } from '@/i18n';
 import { deleteEntry, useSaveEntry } from '@/lib/care-store';
+import { describeEntry } from '@/lib/describe';
 import { errorText } from '@/lib/device';
+import { buildEntry, num as parseNum } from '@/lib/entry-form';
 import { cn } from '@/lib/utils';
 
 /** Types offered in the log picker, in the order parents reach for them. */
 export const PICK_TYPES: EntryType[] = ['feed', 'sleep', 'diaper', 'pump', 'growth', 'temp', 'med', 'note'];
 
 // ---------- wording ----------
-export function sideName(t: Messages, s: Side): string { return t.hub.log[s]; }
+export { sideName } from '@/lib/describe';
 
 /** One line describing a record, in the current language. */
 export function describe(e: Entry, t: Messages = msg()): string {
-  const d = e.data, L = t.hub.log.describe;
-  switch (d.type) {
-    case 'feed':
-      if (d.kind === 'breast') return L.breast(sideName(t, d.side));
-      if (d.kind === 'bottle') return L.bottle(d.ml, (d.milk === 'formula' ? t.hub.log.formula : t.hub.log.breastMilk).toLowerCase());
-      return L.solids(d.food);
-    case 'pump': return L.pump(d.ml);
-    case 'sleep': return L.sleep;
-    case 'diaper': return L.diaper(d.wet, d.dirty);
-    case 'growth': {
-      const parts: string[] = [];
-      const u = t.hub.growth.unit;
-      if (d.weightKg !== undefined) parts.push(`${d.weightKg} ${u.weight}`);
-      if (d.lengthCm !== undefined) parts.push(`${d.lengthCm} ${u.length}`);
-      if (d.headCm !== undefined) parts.push(`${t.hub.growth.head} ${d.headCm} ${u.head}`);
-      return digits(L.growth(parts));
-    }
-    case 'temp': return L.temp(d.celsius);
-    case 'med': return L.med(d.name, d.dose);
-    case 'milestone': return t.hub.types.milestone!;
-    case 'vaccine': return t.hub.types.vaccine!;
-    case 'note': return d.text;
-  }
+  return describeEntry(e, t, (x) => digits(x, t.dir === 'rtl' ? 'fa' : 'en'));
 }
 
 // ---------- time inputs ----------
@@ -81,11 +61,6 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
       {children}
     </button>
   );
-}
-
-function num(v: string): number | undefined {
-  const x = Number(v.replace(',', '.'));
-  return v.trim() && Number.isFinite(x) ? x : undefined;
 }
 
 // ---------- the picker ----------
@@ -151,24 +126,8 @@ function SheetBody({ baby, target, onClose }: { baby: Baby; target: SheetTarget;
   useEffect(() => { if (timed && hasEnd && end === null) setEnd(Math.max(at, Date.now())); }, [timed, hasEnd]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const data = (): EntryData | null => {
-    const n = note.trim() || undefined;
-    switch (type) {
-      case 'feed':
-        if (kind === 'breast') return { type, kind, side, note: n };
-        if (kind === 'bottle') { const v = num(ml); return v ? { type, kind, ml: Math.round(v), milk, note: n } : null; }
-        return { type, kind, food: food.trim() || undefined, note: n };
-      case 'pump': { const v = num(ml); return v ? { type, ml: Math.round(v), note: n } : null; }
-      case 'sleep': return { type, note: n };
-      case 'diaper': return wet || dirty ? { type, wet, dirty, note: n } : null;
-      case 'growth': {
-        const g = { weightKg: num(weight), lengthCm: num(length), headCm: num(head) };
-        return g.weightKg !== undefined || g.lengthCm !== undefined || g.headCm !== undefined ? { type, ...g, note: n } : null;
-      }
-      case 'temp': { const v = num(celsius); return v ? { type, celsius: Math.round(v * 10) / 10, note: n } : null; }
-      case 'med': return medName.trim() ? { type, name: medName.trim(), dose: dose.trim() || undefined, note: n } : null;
-      case 'note': return text.trim() ? { type, text: text.trim() } : null;
-      default: return entry?.data ?? null;
-    }
+    if (type === 'milestone' || type === 'vaccine') return entry?.data ?? null;
+    return buildEntry(type, { kind, side, ml, milk, food, wet, dirty, weight, length, head, celsius, medName, dose, note, text });
   };
 
   const submit = async (e: FormEvent, asTimer = false) => {
@@ -191,7 +150,7 @@ function SheetBody({ baby, target, onClose }: { baby: Baby; target: SheetTarget;
   };
 
   const months = ageOf(baby.birthDate).exactMonths;
-  const temp = num(celsius);
+  const temp = parseNum(celsius);
   const fever = type === 'temp' && temp !== undefined && temp >= 38;
   const title = t.hub.types[type]!;
 

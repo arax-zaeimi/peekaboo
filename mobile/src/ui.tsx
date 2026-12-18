@@ -15,11 +15,12 @@ export const colors = {
   dangerBg: '#fdecec',
 };
 
-export function Screen({ children }: { children: ReactNode }) {
+/** `top` starts the content at the top (lists, forms); otherwise short screens sit in the middle. */
+export function Screen({ children, top }: { children: ReactNode; top?: boolean }) {
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        <ScrollView contentContainerStyle={[styles.content, top && styles.contentTop]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -132,6 +133,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { flexGrow: 1, padding: 24, gap: 20, justifyContent: 'center' },
+  contentTop: { justifyContent: 'flex-start' },
   heading: { gap: 8 },
   title: { fontSize: 28, fontWeight: '800', color: colors.text },
   sub: { fontSize: 16, lineHeight: 22, color: colors.muted },
