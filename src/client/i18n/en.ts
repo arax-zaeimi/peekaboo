@@ -301,12 +301,14 @@ export const en = {
       live: 'Live',
       reconnecting: 'Reconnecting…',
       'not-started': 'Baby screen isn’t started',
+      stopped: 'Camera is off',
       offline: 'Baby screen is off',
       security: 'Couldn’t verify the baby screen',
     },
     home: 'Home',
     connectingSecurely: 'Connecting securely…',
     tapStart: 'Tap Start on the baby screen.',
+    stoppedHint: 'It was turned off from a phone. Turn it on to watch again.',
     tapForSound: 'Tap for sound',
     canSeeYou: 'Your baby can see and hear you',
     alsoWatching: (names: string) => `Also watching: ${names}`,
@@ -316,7 +318,7 @@ export const en = {
     tools: {
       sound: 'Sound', muted: 'Muted', talk: 'Talk', stopTalking: 'Stop talking',
       showMe: 'Show me', stopShowing: 'Stop showing me', photo: 'Photo', fullScreen: 'Full screen',
-      switchCamera: 'Switch camera', night: 'Night view', light: 'Night light',
+      switchCamera: 'Switch camera', night: 'Night view', light: 'Night light', stopCamera: 'Turn camera off', startCamera: 'Turn camera on',
     },
     light: {
       title: 'Night light',

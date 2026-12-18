@@ -5,6 +5,7 @@ import { api } from '../../src/client/lib/api';
 import { forgetDevice, loadIdentity } from '../../src/client/lib/identity';
 import { Session } from '../../src/client/lib/session';
 import { sessionEnded } from './auth';
+import { disarm, keptSession, screenOpened } from './baby-runtime';
 import { moving } from './moving';
 import { errorText, useT } from './i18n';
 import { Button, ErrorText, Loading, Screen } from './ui';
@@ -21,20 +22,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let opened: Session | undefined;
     let dead = false;
+    const closed = screenOpened();
     setError('');
     (async () => {
+      // A baby screen that is still running (the app was only closed) keeps its connection: use it.
+      const running = keptSession();
+      if (running) { opened = running; setSession(running); return; }
       const [identity, me] = await Promise.all([loadIdentity(), api.me()]);
       // The key is gone (for example, restored from a backup onto a new phone): signing in again brings a fresh one.
       if (!identity || identity.id !== me.device.id) { await sessionEnded(); return; }
       const s = await Session.create(identity, me);
       if (dead) { s.close(); return; }
-      s.onSignedOut = () => { if (!moving.now) void sessionEnded(); };
+      s.onSignedOut = () => { if (!moving.now) { disarm(); void sessionEnded(); } };
       // Removed by another parent: forget the keys too, so nothing of the family stays on this phone.
-      s.onRemoved = () => { if (!moving.now) void forgetDevice().then(sessionEnded); };
+      s.onRemoved = () => { if (!moving.now) { disarm(); void forgetDevice().then(sessionEnded); } };
       opened = s;
       setSession(s);
     })().catch((e) => { if (!dead) setError(errorText(e, t)); });
-    return () => { dead = true; opened?.close(); setSession(null); };
+    return () => {
+      dead = true;
+      closed();
+      if (opened && opened !== keptSession()) opened.close(); // a running baby screen keeps it
+      setSession(null);
+    };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session) return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

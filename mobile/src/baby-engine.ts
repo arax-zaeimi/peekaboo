@@ -1,6 +1,11 @@
 // This phone as the baby screen: camera and microphone go to the parents who watch, over the
 // same encrypted calls as the web baby screen (BabyHost). It is the "basic" kind: a calm dark
 // screen with a night light, no scenes or lullabies, no movement reading (see BabyStatus.basic).
+//
+// The camera and microphone are on only while someone watches (or for a short while after), and a
+// parent can turn them off from afar. Between watches the phone is "armed": nothing is recorded or
+// sent, but the connection to the family stays up, so a parent who taps Watch gets the picture at
+// once. A foreground service (modules/keep-alive) keeps all this running when the app is closed.
 import InCallManager from 'react-native-incall-manager';
 import { stageFor, type BabyCommand } from '../../src/shared/protocol';
 import { BabyHost } from '../../src/client/lib/call';
@@ -9,8 +14,14 @@ import { nextLight } from '../../src/client/lib/light';
 import { platform } from '../../src/client/lib/platform';
 import type { Session } from '../../src/client/lib/session';
 import { micConstraints } from '../../src/client/lib/speaker';
+import { keepAlive } from '../modules/keep-alive';
 
 export type PhoneMode = 'rest' | 'sleep';
+
+/** How long the camera stays on after the last parent leaves, in case they come right back. */
+const IDLE_MS = 30_000;
+/** How long it waits for the first parent after turning on. */
+const FIRST_MS = 60_000;
 
 export class PhoneBaby {
   stream: MediaStream | null = null;
@@ -25,16 +36,18 @@ export class PhoneBaby {
   private months = 2;
   private host: BabyHost | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  private opening: Promise<MediaStream | null> | null = null;
   private remote = new Map<string, MediaStream>();
   private showing: string | null = null;
   private soundPeak = 0;
   private switching = false;
-  private running = false;
+  private armed = false;
 
-  constructor(private s: Session, private changed: () => void) {}
+  constructor(private s: Session, private changed: () => void, private note: { title: string; text: string }) {}
 
-  /** Opens the camera and microphone. Throws if either is blocked. */
-  async start(): Promise<void> {
+  /** Turns the baby screen on. Opens the camera and microphone once, to be allowed to; throws if blocked. */
+  async arm(): Promise<void> {
     const kv = platform().kv;
     this.facing = (await kv.get<Facing>('facing')) ?? 'user';
     this.months = (await kv.get<number>('months')) ?? 2;
@@ -42,22 +55,15 @@ export class PhoneBaby {
     InCallManager.start({ media: 'video' });
     InCallManager.setKeepScreenOn(true);
     InCallManager.setForceSpeakerphoneOn(true);
-    try {
-      const mic = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(false) })).getAudioTracks()[0]!;
-      let video: MediaStreamTrack;
-      try { video = await openCamera(this.facing); } catch (e) { mic.stop(); throw e; }
-      this.facing = facingOf(video, this.facing);
-      this.stream = new MediaStream([video, mic]);
-    } catch (e) {
-      this.stop();
-      throw e;
-    }
-    this.running = true;
+    const first = await this.open(); // asks for the permissions now, while a person is looking at the screen
+    if (!first) throw new Error('camera');
+    await keepAlive.start('camera', this.note.title, this.note.text);
+    this.armed = true;
     void countCameras().then((n) => { this.cameras = n; });
     const s = this.s;
-    this.host = new BabyHost(s.identity, s.sig, () => s.ice(), (id) => s.trustedPeer(id), () => this.stream, {
+    this.host = new BabyHost(s.identity, s.sig, () => s.ice(), (id) => s.trustedPeer(id), () => this.ensureStream(), {
       command: (cmd, session) => { this.onCommand(cmd, session); this.sendStatus(); },
-      watchers: () => { this.watching = this.host?.watchingParents() ?? []; this.changed(); },
+      watchers: () => this.onWatchers(),
       remote: (session, rs) => {
         if (rs) this.remote.set(session, rs);
         else {
@@ -71,11 +77,66 @@ export class PhoneBaby {
       setInterval(() => { void this.host?.soundLevel().then((v) => { if (v !== null) this.soundPeak = Math.max(this.soundPeak, v); }).catch(() => {}); }, 300),
       setInterval(() => this.sendStatus(), 1000),
     );
+    // Nobody is watching yet: the camera that was opened to get the permissions closes soon.
+    this.scheduleIdle(FIRST_MS);
   }
 
-  /** False when the camera stopped (the phone took it back, for example after a call). */
+  /** The camera and microphone, opened if they are not already (a parent is calling). */
+  private ensureStream(): Promise<MediaStream | null> {
+    if (this.healthy() && this.stream) return Promise.resolve(this.stream);
+    return this.open();
+  }
+
+  private open(): Promise<MediaStream | null> {
+    this.opening ??= (async () => {
+      try {
+        const mic = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(false) })).getAudioTracks()[0]!;
+        let video: MediaStreamTrack;
+        try { video = await openCamera(this.facing); } catch (e) { mic.stop(); throw e; }
+        this.facing = facingOf(video, this.facing);
+        this.stream = new MediaStream([video, mic]);
+        this.changed();
+        return this.stream;
+      } catch (e) {
+        if (!this.armed) throw e; // the first time: the person sees why
+        return null; // later: the parent hears that the baby screen can't start
+      } finally {
+        this.opening = null;
+      }
+    })();
+    return this.opening;
+  }
+
+  /** Turns the camera and microphone off (calls must be closed first). */
+  private release(): void {
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.changed();
+  }
+
+  private scheduleIdle(ms: number): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => { if (!this.watching.length) this.release(); }, ms);
+  }
+
+  private onWatchers(): void {
+    this.watching = this.host?.watchingParents() ?? [];
+    if (this.watching.length) clearTimeout(this.idle);
+    else if (this.stream) this.scheduleIdle(IDLE_MS);
+    this.changed();
+  }
+
+  /** False when the camera stopped by itself (the phone took it back, for example after a call). */
   healthy(): boolean {
     return this.stream?.getVideoTracks()[0]?.readyState === 'live';
+  }
+
+  /** Back in front of the screen: if a parent is watching but the camera died, open it again. */
+  recover(): void {
+    if (this.stream && !this.healthy()) {
+      this.release();
+      this.host?.closeAll(); // parents reconnect and the camera opens again
+    }
   }
 
   setMode(mode: PhoneMode): void {
@@ -90,9 +151,17 @@ export class PhoneBaby {
       case 'age': this.months = Math.max(0, Math.min(36, Math.round(Number(cmd.months) || 0))); void platform().kv.set('months', this.months); break;
       case 'camera': if (cmd.facing === 'user' || cmd.facing === 'environment') void this.setCamera(cmd.facing); break;
       case 'light': this.setLight(cmd.level); break;
-      case 'show-parent': this.showing = cmd.on ? session : this.showing === session ? null : this.showing; this.showParent(); break;
+      case 'show-parent': this.showing = cmd.on ? session : this.showing === session ? null : this.showing; this.showParent(); return;
+      case 'stop': this.stopFromParent(); return;
     }
     this.changed();
+  }
+
+  /** A parent turned the camera off: calls end, and it stays off until someone watches again. */
+  private stopFromParent(): void {
+    clearTimeout(this.idle);
+    this.host?.stopAll();
+    this.release();
   }
 
   /** The light lights the baby from the front, so turning it on also switches to the front camera. */
@@ -115,7 +184,7 @@ export class PhoneBaby {
       facing = this.facing; // that camera wouldn't open: back to the one we had
       next = await openCamera(facing).catch(() => null);
     }
-    if (next && this.running && this.stream === stream) {
+    if (next && this.armed && this.stream === stream) {
       if (old) stream.removeTrack(old);
       stream.addTrack(next);
       this.facing = facingOf(next, facing);
@@ -164,14 +233,17 @@ export class PhoneBaby {
     this.soundPeak = 0;
   }
 
-  stop(): void {
-    this.running = false;
+  /** Turns the baby screen off: no camera, no microphone, no service. */
+  disarm(): void {
+    this.armed = false;
+    clearTimeout(this.idle);
     this.timers.forEach(clearInterval);
     this.timers = [];
     this.host?.dispose();
     this.host = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    keepAlive.stop();
     InCallManager.setKeepScreenOn(false);
     InCallManager.stop();
   }

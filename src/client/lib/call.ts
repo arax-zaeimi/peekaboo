@@ -39,7 +39,7 @@ async function checkSdp(from: Peer, me: DeviceKey, d: Sdp): Promise<boolean> {
 }
 
 // ======================= parent side =======================
-export type CallState = 'connecting' | 'live' | 'reconnecting' | 'not-started' | 'offline' | 'security';
+export type CallState = 'connecting' | 'live' | 'reconnecting' | 'not-started' | 'stopped' | 'offline' | 'security';
 
 export interface ParentCallEvents {
   state(s: CallState): void;
@@ -181,6 +181,7 @@ export class ParentCall {
         break;
       case 'busy':
         clearTimeout(this.answerTimer);
+        if (d.reason === 'stopped') { this.setState('stopped'); this.teardown(); break; } // no retry: a parent turned the camera off
         this.setState('not-started');
         this.retry(4000);
         break;
@@ -333,7 +334,8 @@ export class BabyHost {
     private sig: Signaling,
     private ice: () => Promise<RTCConfiguration>,
     private trusted: (id: string) => Peer | undefined,
-    private getStream: () => MediaStream | null,
+    /** A baby screen that opens its camera only while watched may take a moment to answer. */
+    private getStream: () => MediaStream | null | Promise<MediaStream | null>,
     private ev: BabyHostEvents,
     /** The baby screen's own picture, sent to parents as a small extra video. */
     private getScreen: () => MediaStreamTrack | null = () => null,
@@ -368,7 +370,7 @@ export class BabyHost {
   }
 
   private async onOffer(parent: Peer, d: Sdp): Promise<void> {
-    const stream = this.getStream();
+    const stream = await this.getStream();
     if (!stream) { this.sig.send(parent.id, { k: 'busy', session: d.session, reason: 'not-started' }); return; }
     if (this.seen.has(d.session) || !(await checkSdp(parent, this.me, d))) return;
     this.seen.add(d.session);
@@ -496,6 +498,14 @@ export class BabyHost {
     s.pc.close();
     this.ev.remote(id, null);
     this.ev.watchers(this.watchers());
+  }
+
+  /** A parent turned the camera off: tells every caller not to ring again, and hangs up. */
+  stopAll(): void {
+    for (const [id, s] of [...this.sessions]) {
+      this.sig.send(s.parentId, { k: 'busy', session: id, reason: 'stopped' });
+      this.close(id);
+    }
   }
 
   closeAll(): void {

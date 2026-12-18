@@ -138,7 +138,8 @@ export type ClientMessage = { t: 'signal'; to: string; data: SignalData };
 export type SignalData =
   | { k: 'offer' | 'answer'; session: string; sdp: string; ts: number; sig: string }
   | { k: 'ice'; session: string; c: RTCIceCandidateInit }
-  | { k: 'busy'; session: string; reason: 'not-started' | 'declined' }
+  /** `stopped`: a parent turned the camera off from afar; do not call again until someone asks. */
+  | { k: 'busy'; session: string; reason: 'not-started' | 'declined' | 'stopped' }
   | { k: 'hangup'; session: string };
 
 // ---------- encrypted data channel between parent and baby screen ----------
@@ -163,7 +164,9 @@ export type BabyCommand =
   /** Night view: the camera takes in as much light as it can. */
   | { type: 'night'; on: boolean }
   /** Night light: the baby screen glows a warm white, 0 (off) to 100; it always turns on very dim. */
-  | { type: 'light'; level: number };
+  | { type: 'light'; level: number }
+  /** Turns the camera and microphone off and ends every call. Parents only; the next watch turns them on again. */
+  | { type: 'stop' };
 
 /** A photo travels from the baby screen in pieces, over the encrypted data channel only. */
 export interface PhotoChunk { type: 'photo'; id: string; i: number; n: number; data: string }
