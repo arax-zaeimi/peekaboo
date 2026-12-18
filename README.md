@@ -56,6 +56,20 @@ The phones connect, the car seat phone's screen goes dark, and you see and hear 
 
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
+## Pets
+
+A family can have babies and pets side by side. Add a pet from **Add a baby or pet** (or **Settings → Babies and pets**) and switch with the chips at the top of the screen. Each pet has its own Today, Weight, Health and Reports. Choose Dog, Cat or Other (a rabbit, a bird, a fish and so on). Every kind gets the same log, weight, medicine, vet visits and care card; the shot guide is written for dogs and cats.
+
+- **Today.** One-tap buttons for meals, walks, bathroom, water and more. A walk is a timer (one running walk per pet). Below it: today's counts, a 7-day chart, and the medicine and care due now.
+- **Medicine and care.** Repeating care for medicine, flea, tick and worm treatments, and grooming: every N days, weeks or months, at set times of day if wanted. Tap **Done** and the next one is worked out. Overdue items show in red.
+- **Health.** Shots with a "next due" date, a general vaccine guide by species (a guide only, your vet knows the local rules), vet visits with cost and follow-up, and allergies and conditions.
+- **Early warnings.** Peekaboo looks for patterns in what you logged: repeated vomiting or diarrhea, blood in the stool, a high or very low temperature, drinking much more than usual, not eating, low energy or hiding, weight changing quickly, and signs that need a vet now. It says "tell your vet" or "call your vet now" and gives call buttons for your vet and an emergency vet. It never names an illness. These are patterns in your own log, not a diagnosis.
+- **Weight.** A chart, the 30 and 90 day trend, and a body-condition score from 1 to 9.
+- **Care card.** One page for a sitter, a kennel or an emergency vet: the pet, food and routine, medicine, health, shots and contacts. Share it as text or print it. The permission-to-treat line is off unless you turn it on for that card.
+- **Smart insights** (optional, the same off-by-default switch as for babies). The pet summary sent to the AI model has no name, vet, notes, microchip or dates, only ages and "weeks ago". The model is told it is a veterinary assistant: it never suggests medicines or doses and never says to wait on an urgent sign.
+- **Pet cam.** Use the same baby screen: put a phone or tablet where the pet is. Watching, sound alerts, talking, photos and the night light work as for a baby. Scenes, lullabies and screen-time limits are for babies and are hidden for a pet.
+- **English and Persian**, on the web and in the phone app.
+
 ## What the baby sees
 
 Each age stage has at least 12 scenes, and the screen changes scene by itself every few minutes. A parent can also pick a scene from the watch screen.
@@ -134,6 +148,7 @@ Each deploy copies the ones that are set into the server's `.env`; anything not 
 src/shared/     crypto (device keys, invite codes, signatures) and message types
 src/server/     HTTP API, WebSocket relay, SQLite storage, security headers, rate limits
 src/shared/care*.ts  baby log types, WHO growth tables, milestones and Canadian vaccine schedules
+src/shared/pets.ts   pet types, species, shots, repeating care and the early-warning rules
 src/client/     the web app (React and shadcn/ui)
   views/        sign-in, Today, Monitor, Growth, Health, Settings, guest view, baby screen
   components/   shared UI and charts; ui/ holds the shadcn/ui components
@@ -148,6 +163,9 @@ test/           Vitest suites
 ## Known limits
 
 - **Background alerts.** Alerts work while the parent's page is open, including in a background tab. Push notifications when the browser is fully closed are not built yet. Vaccine reminders use the phone's own calendar instead.
+- **Pets: reminders.** Medicine, shot and care reminders show inside the app (Today, Health and the badges). Notifications when the app is closed need push alerts, which are not built yet.
+- **Pets: early warnings** are patterns in what you logged. They are not a diagnosis and not a replacement for a vet. They only see what you write down, so a gap in the log hides a problem.
+- **Pets: sign-in and welcome screens** still talk about "your baby". The app itself says "baby or pet" once you are in.
 - **Vaccine schedules** are the routine publicly funded ones for babies and young children. They are a guide: the family's public health unit or doctor has the final word.
 - **iPhone and iPad.** Safari pauses the camera when the baby screen app is in the background. Keep the baby screen in front and plugged in.
 - **Car mode** needs both phones on the same Wi-Fi or hotspot, and both screens on (the app keeps them awake). It has been tested between two browsers on one computer; some phones may not let the browser use the hotspot they run themselves. If the phones can't find each other, run the hotspot on the other phone, or use the car's Wi-Fi. A dropped connection needs the two codes scanned again.
