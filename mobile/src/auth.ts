@@ -29,12 +29,15 @@ function set(patch: Partial<State>): void {
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const useAuth = (): State => useSyncExternalStore(subscribe, () => state, () => state);
 
+/** On a Wi-Fi with no internet (a car's hotspot) a request can hang: after this the app says it is offline, and car mode is one tap away. */
+const SERVER_WAIT_MS = 8000;
+
 /** Opens the app: signed in if the saved token still works. */
 export async function start(): Promise<void> {
   set({ status: 'loading' });
   if (!(await loadToken())) { set({ status: 'out' }); return; }
   try {
-    const me = await api.me();
+    const me = await Promise.race([api.me(), new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), SERVER_WAIT_MS))]);
     set({ status: 'in', role: me.device.role === 'baby' ? 'baby' : 'parent' });
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { await dropToken(); set({ status: 'out' }); }

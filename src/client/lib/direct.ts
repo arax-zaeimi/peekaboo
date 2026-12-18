@@ -226,9 +226,7 @@ export class DirectLink {
    */
   async offer(parent?: Remembered): Promise<string> {
     await this.pc.setLocalDescription(await this.pc.createOffer());
-    await gathered(this.pc);
-    const p = readSdp('offer', this.pc.localDescription!.sdp);
-    if (!p.candidates.length) throw new NoNetworkError();
+    const p = await this.localAddresses('offer');
     if (!parent) return pack(p);
     // No addresses: the parent's phone reaches out to this one, and is let in by its key alone.
     const answer: Packed = { type: 'answer', mid: p.mid, ufrag: parent.ufrag, pwd: parent.pwd, alg: parent.alg, fp: unb64u(parent.fp), setup: 'active', candidates: [] };
@@ -255,10 +253,21 @@ export class DirectLink {
       return '';
     }
     await this.pc.setLocalDescription(made);
-    await gathered(this.pc);
-    const p = readSdp('answer', this.pc.localDescription!.sdp);
-    if (!p.candidates.length) throw new NoNetworkError();
+    const p = await this.localAddresses('answer');
     return pack({ ...p, mid: offer.mid });
+  }
+
+  /** This phone's own description once it has listed its addresses. Throws NoNetworkError if it has none. */
+  private async localAddresses(type: 'offer' | 'answer'): Promise<Packed> {
+    await gathered(this.pc);
+    let p = readSdp(type, this.pc.localDescription!.sdp);
+    // A phone that only just joined the Wi-Fi can be slow: that is not "no network" yet.
+    if (!p.candidates.length && this.pc.iceGatheringState !== 'complete') {
+      await gathered(this.pc, 5000);
+      p = readSdp(type, this.pc.localDescription!.sdp);
+    }
+    if (!p.candidates.length) throw new NoNetworkError();
+    return p;
   }
 
   /** Car seat phone: reads the parent's code. The phones then find each other by themselves. */
