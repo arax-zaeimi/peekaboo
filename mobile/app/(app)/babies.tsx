@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ageOf, type Baby } from '../../../src/shared/care';
+import { ageOf, isPet, type Baby } from '../../../src/shared/care';
 import { api } from '../../../src/client/lib/api';
 import { loadBabies, useBabies } from '../../../src/client/lib/care-store';
-import { BabyForm } from '../../src/baby-form';
+import { MemberForm } from '../../src/member-form';
 import { confirm } from '../../src/confirm';
 import { useFormat, useT } from '../../src/i18n';
 import { useSubmit } from '../../src/use-submit';
@@ -42,7 +42,7 @@ export default function Babies() {
       <Screen top>
         <LinkButton title={`‹ ${s.babies}`} onPress={() => setEditing(null)} />
         <Heading title={editing === 'new' ? s.addBaby : editing.name} />
-        <BabyForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} submitLabel={t.common.save} onSubmit={save} />
+        <MemberForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing} submitLabel={t.common.save} onSubmit={save} />
         {editing !== 'new' && babies.length > 1 ? (
           <>
             <ErrorText text={error} />
@@ -59,7 +59,7 @@ export default function Babies() {
       <Heading title={s.babies} sub={s.babiesBody} />
       <View style={styles.list}>
         {babies.map((b) => (
-          <Row key={b.id} title={b.name} sub={`${t.age(ageOf(b.birthDate).months)} · ${f.shortDate(new Date(`${b.birthDate}T12:00`))}`} onPress={() => setEditing(b)} />
+          <Row key={b.id} title={isPet(b) ? `🐾 ${b.name}` : b.name} sub={[isPet(b) ? t.hub.pets.species[b.pet?.species ?? 'other'] : '', isPet(b) ? b.pet?.breed : '', t.age(ageOf(b.birthDate).months), f.shortDate(new Date(`${b.birthDate}T12:00`))].filter(Boolean).join(' · ')} onPress={() => setEditing(b)} />
         ))}
       </View>
       <Button title={s.addBaby} onPress={() => setEditing('new')} />

@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
-import { ageOf, type Baby, type EntryType } from '../../../src/shared/care';
+import { ageOf, isPet, type Baby, type EntryType } from '../../../src/shared/care';
 import { deleteEntry, useBabies, useSaveEntry } from '../../../src/client/lib/care-store';
 import { buildEntry, formFrom, num, type EntryForm } from '../../../src/client/lib/entry-form';
 import { errorText, useT } from '../../src/i18n';
 import { logTarget } from '../../src/editing';
+import { PetLog } from '../../src/pet-log';
 import { useSubmit } from '../../src/use-submit';
 import { Button, Chip, ErrorText, Field, Heading, Loading, Screen } from '../../src/ui';
 import { WhenField } from '../../src/when-field';
@@ -19,6 +20,7 @@ export default function Log() {
   const target = logTarget();
   const [type, setType] = useState<EntryType | undefined>(target.type);
   if (!baby) return <Loading />;
+  if (isPet(baby)) return <PetLog baby={baby} />;
   return type ? <Form key={type} baby={baby} type={type} /> : <Picker onPick={setType} />;
 }
 

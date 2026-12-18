@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ageOf, GROWTH_MAX_MONTHS, percentile, type Baby, type Entry, type GrowthMeasure } from '../../../../src/shared/care';
+import { ageOf, GROWTH_MAX_MONTHS, isPet, percentile, type Baby, type Entry, type GrowthMeasure } from '../../../../src/shared/care';
 import { ageGuide, MILESTONES } from '../../../../src/shared/care-content';
 import { deleteEntry, useEntries, useSaveEntry } from '../../../../src/client/lib/care-store';
 import { describeEntry } from '../../../../src/client/lib/describe';
@@ -10,13 +10,14 @@ import { GrowthChart } from '../../../src/charts';
 import { openLog } from '../../../src/editing';
 import { AskBox, InsightCard } from '../../../src/insights';
 import { ForBaby } from '../../../src/for-baby';
+import { PetWeight } from '../../../src/pet-weight';
 import { errorText, useFormat, useLang, useT } from '../../../src/i18n';
 import { tones } from '../../../src/tones';
 import { Button, Card, colors, ErrorText, Heading, Segmented } from '../../../src/ui';
 
 /** Growth: the WHO percentile chart, measurements, an age guide and milestones. */
 export default function Growth() {
-  return <ForBaby>{(baby) => <GrowthFor baby={baby} />}</ForBaby>;
+  return <ForBaby>{(baby) => (isPet(baby) ? <PetWeight baby={baby} /> : <GrowthFor baby={baby} />)}</ForBaby>;
 }
 
 function GrowthFor({ baby }: { baby: Baby }) {

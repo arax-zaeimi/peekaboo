@@ -15,7 +15,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { clock, digits, Rich, t as msg, timeAgo, useT } from '@/i18n';
+import { isPet } from '../../shared/care';
 import { api } from '@/lib/api';
+import { useBabies } from '@/lib/care-store';
 import { errorText } from '@/lib/device';
 import { allowSignIn, newSignIns, unconfirmed, useApprovals } from '@/lib/approvals';
 import { useNow } from '@/lib/hooks';
@@ -111,6 +113,7 @@ function ApprovalCard({ r, s }: { r: ClaimReview; s: Session }) {
 export function Monitor({ s, approvals }: { s: Session; approvals: ClaimReview[] }) {
   const t = useT();
   const babies = s.devices.filter((d) => d.role === 'baby');
+  const { babies: members } = useBabies();
   const [sharing, setSharing] = useState(false);
   return (
     <div className="grid gap-6">
@@ -126,6 +129,13 @@ export function Monitor({ s, approvals }: { s: Session; approvals: ClaimReview[]
             <Button size="sm" className="mt-2" asChild><a href="#scan"><ScanLineIcon /> {t.hub.monitor.scan}</a></Button>
           </AlertDescription>
         </Alert>
+      )}
+
+      {members?.some(isPet) && (
+        <section className="bg-secondary/40 grid gap-1 rounded-2xl border p-4">
+          <h2 className="font-bold">{t.hub.pets.cam.title}</h2>
+          <p className="text-muted-foreground text-sm">{t.hub.pets.cam.body}</p>
+        </section>
       )}
 
       <section className="grid gap-3">

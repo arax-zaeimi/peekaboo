@@ -42,6 +42,7 @@ export const petsEn = {
     firstTitle: 'Tell us about your pet',
     firstSub: 'You can add a baby too, any time.',
     chooseSub: 'You can add more later.',
+    clear: 'Clear',
   },
 
   nav: { growth: 'Weight', health: 'Health', reports: 'Reports', switch: 'Switch baby or pet', add: 'Add a baby or pet' },
@@ -203,6 +204,12 @@ export const petsEn = {
   },
 
   reports: { title: 'Reports', days7: '7 days', days30: '30 days', empty: 'Nothing logged in this time yet.' },
+
+  /** Shown on Monitor when the family has a pet: the baby screen works as a pet cam. */
+  cam: {
+    title: 'A spare phone makes a pet cam',
+    body: 'Set up an old phone or tablet as a baby screen and put it where your pet is. You watch and hear them live, and can talk to them. Sound alerts work while this app is open.',
+  },
 
   /** Smart insights for a pet: replaces the baby wording where it differs. */
   insights: {

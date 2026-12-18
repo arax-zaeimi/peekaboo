@@ -567,6 +567,7 @@ export function BabyAvatar({ baby, className }: { baby: Baby; className?: string
 // ---------- smart insights ----------
 function SmartPage({ s, features }: { s: Session; features: ServerFeatures }) {
   const t = useT();
+  const { babies } = useBabies();
   const settings = s.me.settings;
   const toggle = async (on: boolean) => {
     if (!settings) return;
@@ -584,7 +585,7 @@ function SmartPage({ s, features }: { s: Session; features: ServerFeatures }) {
               <Switch checked onCheckedChange={(v) => void toggle(v)} />
             </label>
             {features.aiProvider && <p className="text-muted-foreground text-sm">{t.hub.settings.smartProvider(features.aiProvider)}</p>}
-            <ul className="text-muted-foreground grid list-disc gap-1.5 ps-5 text-sm">{t.hub.insights.consent.map((c) => <li key={c}>{c}</li>)}</ul>
+            <ul className="text-muted-foreground grid list-disc gap-1.5 ps-5 text-sm">{t.hub.insights.consent.map((c) => <li key={c}>{c}</li>)}{babies?.some(isPet) && <li>{t.hub.pets.insights.consentPets}</li>}</ul>
           </>
         ) : <InsightOffer s={s} features={features} />}
       </Card>
