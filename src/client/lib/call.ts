@@ -7,7 +7,7 @@
 // read, alter or redirect the call.
 import { b64u, randomId, sign, statements, unb64u, verify, type DeviceKey } from '../../shared/crypto.js';
 import { guestMaySend, type BabyCommand, type BabyMessage, type BabyStatus, type GuestPermission, type PhotoChunk, type Role, type SignalData } from '../../shared/protocol.js';
-import { soundPercent } from './levels.js';
+import { audioInputLevel } from './levels.js';
 import { platform } from './platform.js';
 import type { Signaling } from './signaling.js';
 import { openWithSpeaker } from './speaker.js';
@@ -464,12 +464,7 @@ export class BabyHost {
    */
   async soundLevel(): Promise<number | null> {
     const live = [...this.sessions.values()].find((s) => s.pc.connectionState === 'connected');
-    if (!live) return null;
-    let level: number | null = null;
-    (await live.pc.getStats()).forEach((r: { type?: string; kind?: string; audioLevel?: number }) => {
-      if (r.type === 'media-source' && r.kind === 'audio' && typeof r.audioLevel === 'number') level = r.audioLevel;
-    });
-    return level === null ? null : soundPercent(level);
+    return live ? audioInputLevel(live.pc) : null;
   }
 
   /** Puts a new camera track on every call, without reconnecting (front and back camera). */

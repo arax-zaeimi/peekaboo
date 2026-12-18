@@ -14,6 +14,8 @@
 // already knows the parent's phone, so it says in its code which phone it expects, and the
 // parent's phone answers with the ICE username and password they agreed on last time.
 import { b64u, unb64u } from '../../shared/crypto.js';
+import { audioInputLevel } from './levels.js';
+import type { Facing } from './camera.js';
 
 const VERSION = '1';
 const SEP = '~';
@@ -51,6 +53,9 @@ export function readSdp(type: 'offer' | 'answer', sdp: string): Packed {
     const hp = `${m[1]}:${m[2]}`;
     if (!candidates.includes(hp)) candidates.push(hp);
   }
+  // Phones list many IPv6 addresses; the Wi-Fi or hotspot address (IPv4) must not be cut off.
+  const v6 = (c: string) => (c.match(/:/g)?.length ?? 0) > 1;
+  candidates.sort((x, y) => Number(v6(x)) - Number(v6(y)));
   return {
     type, mid, ufrag, pwd, setup, candidates: candidates.slice(0, MAX_CANDIDATES),
     alg: fpm[1]!.toLowerCase(),
@@ -114,22 +119,33 @@ export function writeSdp(p: Packed): string {
 }
 
 /** The car seat phone's code is a link, so a phone's own camera app can open it too. */
-export function offerLink(code: string): string {
-  return `${location.origin}/car#${code}`;
+export function offerLink(code: string, origin?: string): string {
+  return `${origin ?? location.origin}/car#${code}`;
 }
 
 /** Reads a car mode code from QR text: the link, or the bare code. */
-export function codeFromCarQr(text: string, want: 'offer' | 'answer'): string | null {
+export function codeFromCarQr(text: string, want: 'offer' | 'answer', origin?: string): string | null {
   let raw = text.trim();
   if (/^https?:\/\//i.test(raw)) {
     try {
       const u = new URL(raw);
-      if (u.origin !== location.origin || u.pathname !== '/car') return null;
+      if (u.origin !== (origin ?? location.origin) || u.pathname !== '/car') return null;
       raw = decodeURIComponent(u.hash.slice(1));
     } catch { return null; }
   }
   const p = unpack(raw);
   return p && p.type === want ? raw : null;
+}
+
+/** What the car seat phone reports every second. `camera`: only phones that can turn it off from afar say it. */
+export interface SeatStatus {
+  sound: number;
+  battery: { level: number; charging: boolean } | null;
+  facing: Facing;
+  cameras: number;
+  night: boolean;
+  light: number;
+  camera?: boolean;
 }
 
 // ---------- the connection ----------
@@ -163,7 +179,7 @@ export class DirectLink {
   private dc: RTCDataChannel | null = null;
   private remote = new MediaStream();
   private negotiating: Promise<void> = Promise.resolve();
-  private lostTimer = 0;
+  private lostTimer: ReturnType<typeof setTimeout> | undefined;
   state: LinkState = 'new';
 
   /** `cert`: this phone's lasting certificate (car-memory.ts), so the other phone can remember it. */
@@ -181,7 +197,7 @@ export class DirectLink {
       if (s === 'connected') { if (this.dc?.readyState === 'open') this.set('live'); }
       else if (s === 'failed' || s === 'closed') this.set('lost');
       // A short drop often comes back by itself (a phone moving between rooms of the car).
-      else if (s === 'disconnected') this.lostTimer = window.setTimeout(() => { if (pc.connectionState !== 'connected') this.set('lost'); }, 10_000);
+      else if (s === 'disconnected') this.lostTimer = setTimeout(() => { if (pc.connectionState !== 'connected') this.set('lost'); }, 10_000);
     };
     if (role === 'seat') pc.onnegotiationneeded = () => { this.negotiating = this.negotiating.then(() => this.renegotiate()).catch(() => {}); };
   }
@@ -282,6 +298,11 @@ export class DirectLink {
   /** Parent's phone: the sender for its voice, once the car seat phone has added sound. */
   audioSender(): RTCRtpSender | null {
     return this.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio' && t.currentDirection === 'sendrecv')?.sender ?? null;
+  }
+
+  /** Car seat phone: how loud its own microphone is now, 0 to 100 (null until the link is up). */
+  soundLevel(): Promise<number | null> {
+    return audioInputLevel(this.pc);
   }
 
   send(m: Record<string, unknown>): boolean {

@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { formatCode } from '../../../src/shared/crypto';
@@ -17,12 +17,11 @@ import { sessionEnded, start as restartApp } from '../../src/auth';
 import { SERVER_HOST, SERVER_ORIGIN } from '../../src/config';
 import { errorText, Rich, useT } from '../../src/i18n';
 import { confirm } from '../../src/confirm';
+import { HoldButton } from '../../src/hold-button';
 import { moving } from '../../src/moving';
 import { QrCode } from '../../src/qr-code';
 import { useSession } from '../../src/session';
 import { Button, Card, colors, ErrorText, Heading, LinkButton, Loading, Screen, Segmented } from '../../src/ui';
-
-const HOLD_MS = 1800;
 
 export default function BabyHome() {
   const t = useT();
@@ -132,7 +131,7 @@ function Running({ s, engine: e }: { s: Session; engine: PhoneBaby }) {
       {e.shown ? <RTCView streamURL={(e.shown as unknown as { toURL(): string }).toURL()} objectFit="cover" style={StyleSheet.absoluteFill} /> : null}
       {!e.shown && !light && e.mode === 'rest' ? <Moon /> : null}
       {watching ? <View style={[styles.dot, { top: insets.top + 16 }]} accessibilityLabel={t.baby.watchingDot} /> : null}
-      <HoldButton top={insets.top + 12} hint={parents.length === 0} onOpen={() => setPanel(true)} />
+      <HoldButton top={insets.top + 12} label={t.baby.holdAria} hint={parents.length === 0 ? t.baby.holdHint : undefined} onOpen={() => setPanel(true)} />
       {panel ? <Panel s={s} engine={e} close={() => setPanel(false)} stop={turnOff} /> : null}
     </View>
   );
@@ -144,27 +143,6 @@ function Moon() {
     <View style={styles.moonBox} pointerEvents="none">
       <View style={styles.moon} />
       <View style={styles.moonShade} />
-    </View>
-  );
-}
-
-/** A small round button grown-ups press and hold. A quick tap (a baby's) does nothing. */
-function HoldButton({ onOpen, hint, top }: { onOpen: () => void; hint: boolean; top: number }) {
-  const t = useT();
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const down = () => {
-    setHolding(true);
-    timer.current = setTimeout(() => { setHolding(false); onOpen(); }, HOLD_MS);
-  };
-  const up = () => { clearTimeout(timer.current); setHolding(false); };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return (
-    <View style={[styles.hold, { top }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t.baby.holdAria} onPressIn={down} onPressOut={up} style={[styles.holdButton, holding && styles.holding]}>
-        <Text style={styles.holdGlyph}>⚙</Text>
-      </Pressable>
-      {hint ? <Text style={styles.holdHint}>{t.baby.holdHint}</Text> : null}
     </View>
   );
 }
@@ -286,11 +264,6 @@ const styles = StyleSheet.create({
   moonBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   moon: { width: 90, height: 90, borderRadius: 45, backgroundColor: '#f6e7b0', opacity: 0.35 },
   moonShade: { position: 'absolute', width: 80, height: 80, borderRadius: 40, backgroundColor: '#000', transform: [{ translateX: 22 }, { translateY: -14 }] },
-  hold: { position: 'absolute', end: 12, alignItems: 'flex-end', gap: 4 },
-  holdButton: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.15)' },
-  holding: { backgroundColor: 'rgba(255,255,255,0.4)' },
-  holdGlyph: { fontSize: 24, color: 'rgba(255,255,255,0.8)' },
-  holdHint: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.8)', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   panel: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
   center: { justifyContent: 'center', padding: 24 },
   panelBody: { gap: 14, padding: 20, paddingBottom: 40 },

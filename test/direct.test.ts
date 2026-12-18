@@ -66,6 +66,15 @@ describe('car mode codes', () => {
     expect(p.candidates).toEqual(['172.20.10.2:54321', 'fe80::1c2d:3e4f:54322']);
   });
 
+  it('keeps the Wi-Fi address even when a phone lists many IPv6 addresses first', () => {
+    const v6 = Array.from({ length: 10 }, (_, i) => `a=candidate:${i} 1 udp 2122194687 2001:db8::${i + 1} ${50000 + i} typ host`);
+    const v4 = 'a=candidate:99 1 udp 2122260223 192.168.43.1 50100 typ host';
+    const sdp = CHROME_OFFER.replace(/^a=candidate:.*\r\n/gm, '').replace('a=ice-ufrag', [...v6, v4].join('\r\n') + '\r\na=ice-ufrag');
+    const p = readSdp('offer', sdp);
+    expect(p.candidates[0]).toBe('192.168.43.1:50100');
+    expect(p.candidates).toHaveLength(8);
+  });
+
   it('reads a Firefox answer with an mDNS address', () => {
     const p = readSdp('answer', FIREFOX_ANSWER);
     expect(p.setup).toBe('active');

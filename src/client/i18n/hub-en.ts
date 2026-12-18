@@ -532,6 +532,23 @@ export const hubEn = {
     cameraBlocked: (detail: string) => `The camera or microphone is blocked (${detail}). Allow them in this phone’s settings, then tap Start again.`,
   },
 
+  /** Car mode in the phone app: two phones connect straight to each other, with no internet. */
+  carApp: {
+    link: 'Car mode, no internet needed',
+    intro: 'This phone goes on the car seat and shows only a dark screen. It keeps watching if you close the app, until you stop it here or from your other phone. Plug it in to charge.',
+    keepTitle: 'Peekaboo car mode is on',
+    keepText: 'This phone is the car seat camera. Tap to open it.',
+    listenTitle: 'Peekaboo car mode is on',
+    listenText: 'This phone is connected to the car seat camera. Tap to open it.',
+    cameraBlocked: (detail: string) => `The camera or microphone is blocked (${detail}). Allow them in this phone’s settings, then tap Start again.`,
+    liveHint: 'The screen stays dark so it doesn’t disturb your baby. Press and hold the button in the corner for options. You can close the app: the camera keeps working until you stop it.',
+    blockedNow: 'The camera or microphone is blocked. Allow them in this phone’s settings, then turn the camera on again.',
+    cameraOffSeat: 'Your other phone turned the camera off. It can turn it on again.',
+    cameraOffParent: 'The camera on the car seat phone is off.',
+    stopCar: 'Stop car mode',
+    again: 'Try again',
+  },
+
   guest: {
     opening: 'Opening the live view…',
     title: (label: string) => `Hi ${label}`,

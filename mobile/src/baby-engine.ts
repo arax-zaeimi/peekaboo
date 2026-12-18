@@ -13,8 +13,8 @@ import { countCameras, facingOf, openCamera, type Facing } from '../../src/clien
 import { nextLight } from '../../src/client/lib/light';
 import { platform } from '../../src/client/lib/platform';
 import type { Session } from '../../src/client/lib/session';
-import { micConstraints } from '../../src/client/lib/speaker';
 import { keepAlive } from '../modules/keep-alive';
+import { openMedia } from './capture';
 
 export type PhoneMode = 'rest' | 'sleep';
 
@@ -90,11 +90,8 @@ export class PhoneBaby {
   private open(): Promise<MediaStream | null> {
     this.opening ??= (async () => {
       try {
-        const mic = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(false) })).getAudioTracks()[0]!;
-        let video: MediaStreamTrack;
-        try { video = await openCamera(this.facing); } catch (e) { mic.stop(); throw e; }
-        this.facing = facingOf(video, this.facing);
-        this.stream = new MediaStream([video, mic]);
+        this.stream = await openMedia(this.facing);
+        this.facing = facingOf(this.stream.getVideoTracks()[0], this.facing);
         this.changed();
         return this.stream;
       } catch (e) {
