@@ -7,8 +7,12 @@ import { SERVER_ORIGIN } from './config';
 import { useT } from './i18n';
 import { LinkButton } from './ui';
 
-/** Calls `onCode` for each pairing code it sees; `ignore` lists codes that already failed. */
-export function Scanner({ onCode, ignore }: { onCode: (code: string) => void; ignore: Set<string> }) {
+/**
+ * Calls `onCode` for each pairing code it sees; `ignore` lists codes that already failed. With
+ * `read` it looks for another kind of QR code instead (car mode): `read` returns the code in the
+ * text, or null, and `wrong` is what to say then.
+ */
+export function Scanner({ onCode, ignore, read, wrong }: { onCode: (code: string) => void; ignore?: Set<string>; read?: (text: string) => string | null; wrong?: string }) {
   const t = useT();
   const [permission, ask] = useCameraPermissions();
   const [note, setNote] = useState<string | null>(null);
@@ -39,9 +43,16 @@ export function Scanner({ onCode, ignore }: { onCode: (code: string) => void; ig
           onBarcodeScanned={({ data }) => {
             if (data === last.current) return; // the camera reports the same code many times a second
             last.current = data;
+            if (read) {
+              const code = read(data);
+              if (!code) { setNote(wrong ?? t.scanner.notOurs); return; }
+              setNote(t.scanner.found);
+              onCode(code);
+              return;
+            }
             const r = codeFromQr(data, SERVER_ORIGIN);
             if (!('code' in r)) { setNote(r.error === 'other-site' ? t.scanner.otherSite : t.scanner.notOurs); return; }
-            if (ignore.has(r.code)) return;
+            if (ignore?.has(r.code)) return;
             setNote(t.scanner.found);
             onCode(r.code);
           }}

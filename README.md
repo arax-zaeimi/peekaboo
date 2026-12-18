@@ -52,6 +52,8 @@ Video, sound and controls go directly between the family's own devices, encrypte
 
 The phones connect, the car seat phone's screen goes dark, and you see and hear the baby. You can talk, switch camera, and turn on Night view and the Night light. If the phones lose each other, tap **Connect again** on the car seat phone and scan once more. The phones remember each other: next time, the car seat phone's code is the only one to scan, and the phones connect by themselves (if they don't, tap **Use two codes instead** on the car seat phone). **Forget remembered phones** on car mode's first screen clears this. Peekaboo keeps a copy of itself on the phone (a service worker), so it opens without internet once it has been opened online.
 
+*In the phone app*, car mode works the same way (and a phone can pair with a browser), with a few differences: there are always two codes (remembered phones need a browser feature the app doesn't have), and closing the app does not stop it. A notification shows while the car seat phone is on, and it keeps streaming until you stop it. From your phone you can turn the car seat phone's camera off and on again; on the car seat phone itself, press and hold the round button in the corner and tap **Stop car mode**. Car mode is on the first screen, in **Menu** and on the "Can't reach Peekaboo" screen. Night view and the battery level are web-only for now.
+
 QR codes are read on the device itself (with [jsQR](https://github.com/cozmo/jsQR)); camera frames never leave it.
 
 ## What the baby sees

@@ -21,6 +21,7 @@ export default function Welcome() {
         <Button title={a.createAccount} onPress={() => router.push('/sign-up')} />
         <Button title={a.signIn} variant="outline" onPress={() => router.push('/sign-in')} />
         <LinkButton title={t.hub.phoneBaby.link} onPress={() => router.push('/baby-screen')} />
+        <LinkButton title={t.hub.carApp.link} onPress={() => router.push('/car')} />
       </View>
       <Text style={styles.privacy}>{a.privacy}</Text>
     </Screen>

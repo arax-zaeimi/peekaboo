@@ -11,6 +11,7 @@ import { ParentCall, type CallState } from '../../../src/client/lib/call';
 import { START_LIGHT } from '../../../src/client/lib/light';
 import { platform } from '../../../src/client/lib/platform';
 import { useFormat, useT } from '../../src/i18n';
+import { Meter } from '../../src/meter';
 import { useSession } from '../../src/session';
 import { Button, Card, Chip, colors, Screen, Stepper } from '../../src/ui';
 
@@ -238,19 +239,6 @@ export default function Watch() {
   );
 }
 
-/** A level from 0 to 100, with a mark where an alert starts. */
-function Meter({ label, value, mark, color, shown }: { label: string; value?: number; mark: number; color: string; shown: string }) {
-  return (
-    <View style={styles.meter} accessible accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: value ?? 0 }}>
-      <View style={styles.logHead}><Text style={styles.label}>{label}</Text><Text style={styles.label}>{shown}</Text></View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${value ?? 0}%`, backgroundColor: color }]} />
-        <View style={[styles.mark, { start: `${mark}%` }]} />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   name: { flex: 1, fontSize: 24, fontWeight: '800', color: colors.text },
@@ -266,10 +254,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, fontWeight: '700', color: colors.text },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 4 },
   error: { color: colors.danger, fontSize: 14 },
-  meter: { gap: 6 },
-  track: { height: 10, borderRadius: 5, backgroundColor: '#ececf2', overflow: 'hidden' },
-  fill: { position: 'absolute', top: 0, bottom: 0, start: 0, borderRadius: 5 },
-  mark: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#1d1b2a99' },
   logRow: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, gap: 2 },
   logUrgent: { borderColor: '#5a4fd166', backgroundColor: '#5a4fd10d' },
   logHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },

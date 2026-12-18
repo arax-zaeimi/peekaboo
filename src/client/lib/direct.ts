@@ -14,6 +14,8 @@
 // already knows the parent's phone, so it says in its code which phone it expects, and the
 // parent's phone answers with the ICE username and password they agreed on last time.
 import { b64u, unb64u } from '../../shared/crypto.js';
+import { audioInputLevel } from './levels.js';
+import type { Facing } from './camera.js';
 
 const VERSION = '1';
 const SEP = '~';
@@ -51,6 +53,9 @@ export function readSdp(type: 'offer' | 'answer', sdp: string): Packed {
     const hp = `${m[1]}:${m[2]}`;
     if (!candidates.includes(hp)) candidates.push(hp);
   }
+  // Phones list many IPv6 addresses; the Wi-Fi or hotspot address (IPv4) must not be cut off.
+  const v6 = (c: string) => (c.match(/:/g)?.length ?? 0) > 1;
+  candidates.sort((x, y) => Number(v6(x)) - Number(v6(y)));
   return {
     type, mid, ufrag, pwd, setup, candidates: candidates.slice(0, MAX_CANDIDATES),
     alg: fpm[1]!.toLowerCase(),
@@ -114,22 +119,33 @@ export function writeSdp(p: Packed): string {
 }
 
 /** The car seat phone's code is a link, so a phone's own camera app can open it too. */
-export function offerLink(code: string): string {
-  return `${location.origin}/car#${code}`;
+export function offerLink(code: string, origin?: string): string {
+  return `${origin ?? location.origin}/car#${code}`;
 }
 
 /** Reads a car mode code from QR text: the link, or the bare code. */
-export function codeFromCarQr(text: string, want: 'offer' | 'answer'): string | null {
+export function codeFromCarQr(text: string, want: 'offer' | 'answer', origin?: string): string | null {
   let raw = text.trim();
   if (/^https?:\/\//i.test(raw)) {
     try {
       const u = new URL(raw);
-      if (u.origin !== location.origin || u.pathname !== '/car') return null;
+      if (u.origin !== (origin ?? location.origin) || u.pathname !== '/car') return null;
       raw = decodeURIComponent(u.hash.slice(1));
     } catch { return null; }
   }
   const p = unpack(raw);
   return p && p.type === want ? raw : null;
+}
+
+/** What the car seat phone reports every second. `camera`: only phones that can turn it off from afar say it. */
+export interface SeatStatus {
+  sound: number;
+  battery: { level: number; charging: boolean } | null;
+  facing: Facing;
+  cameras: number;
+  night: boolean;
+  light: number;
+  camera?: boolean;
 }
 
 // ---------- the connection ----------
@@ -142,6 +158,9 @@ export interface LinkEvents {
   /** Video and sound from the other phone. */
   stream?(s: MediaStream): void;
 }
+
+/** How long the phones get to find each other after the first code is read, before it counts as lost. */
+const GIVE_UP_MS = 120_000;
 
 /** Waits until the phone has listed its own addresses (only local ones: there is no server to ask). */
 function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
@@ -163,7 +182,9 @@ export class DirectLink {
   private dc: RTCDataChannel | null = null;
   private remote = new MediaStream();
   private negotiating: Promise<void> = Promise.resolve();
-  private lostTimer = 0;
+  private lostTimer: ReturnType<typeof setTimeout> | undefined;
+  private giveUpTimer: ReturnType<typeof setTimeout> | undefined;
+  private wasLive = false;
   state: LinkState = 'new';
 
   /** `cert`: this phone's lasting certificate (car-memory.ts), so the other phone can remember it. */
@@ -179,9 +200,9 @@ export class DirectLink {
       const s = pc.connectionState;
       clearTimeout(this.lostTimer);
       if (s === 'connected') { if (this.dc?.readyState === 'open') this.set('live'); }
-      else if (s === 'failed' || s === 'closed') this.set('lost');
+      else if (s === 'failed' || s === 'closed') this.drop();
       // A short drop often comes back by itself (a phone moving between rooms of the car).
-      else if (s === 'disconnected') this.lostTimer = window.setTimeout(() => { if (pc.connectionState !== 'connected') this.set('lost'); }, 10_000);
+      else if (s === 'disconnected') this.lostTimer = setTimeout(() => { if (pc.connectionState !== 'connected') this.drop(); }, 10_000);
     };
     if (role === 'seat') pc.onnegotiationneeded = () => { this.negotiating = this.negotiating.then(() => this.renegotiate()).catch(() => {}); };
   }
@@ -189,13 +210,24 @@ export class DirectLink {
   private set(s: LinkState): void {
     if (this.state === s || this.state === 'lost') return;
     this.state = s;
+    if (s === 'connecting') this.giveUpTimer = setTimeout(() => this.set('lost'), GIVE_UP_MS);
+    if (s === 'live') { this.wasLive = true; clearTimeout(this.giveUpTimer); }
     this.ev.state(s);
+  }
+
+  /**
+   * The line is gone. Before it was ever up that is not final: the parent's phone starts looking
+   * the moment it shows its code, and fails if the car seat phone takes a while to scan it. Then
+   * it connects by itself once that phone starts looking too (the give-up timer ends a wait for good).
+   */
+  private drop(): void {
+    if (this.wasLive) this.set('lost');
   }
 
   private bind(dc: RTCDataChannel): void {
     this.dc = dc;
     dc.onopen = () => this.set('live'); // the channel opens only once the encrypted link is up
-    dc.onclose = () => this.set('lost');
+    dc.onclose = () => this.drop();
     dc.onmessage = (e) => {
       let m: Record<string, unknown>;
       try { m = JSON.parse(String(e.data)) as Record<string, unknown>; } catch { return; }
@@ -210,9 +242,7 @@ export class DirectLink {
    */
   async offer(parent?: Remembered): Promise<string> {
     await this.pc.setLocalDescription(await this.pc.createOffer());
-    await gathered(this.pc);
-    const p = readSdp('offer', this.pc.localDescription!.sdp);
-    if (!p.candidates.length) throw new NoNetworkError();
+    const p = await this.localAddresses('offer');
     if (!parent) return pack(p);
     // No addresses: the parent's phone reaches out to this one, and is let in by its key alone.
     const answer: Packed = { type: 'answer', mid: p.mid, ufrag: parent.ufrag, pwd: parent.pwd, alg: parent.alg, fp: unb64u(parent.fp), setup: 'active', candidates: [] };
@@ -239,10 +269,21 @@ export class DirectLink {
       return '';
     }
     await this.pc.setLocalDescription(made);
-    await gathered(this.pc);
-    const p = readSdp('answer', this.pc.localDescription!.sdp);
-    if (!p.candidates.length) throw new NoNetworkError();
+    const p = await this.localAddresses('answer');
     return pack({ ...p, mid: offer.mid });
+  }
+
+  /** This phone's own description once it has listed its addresses. Throws NoNetworkError if it has none. */
+  private async localAddresses(type: 'offer' | 'answer'): Promise<Packed> {
+    await gathered(this.pc);
+    let p = readSdp(type, this.pc.localDescription!.sdp);
+    // A phone that only just joined the Wi-Fi can be slow: that is not "no network" yet.
+    if (!p.candidates.length && this.pc.iceGatheringState !== 'complete') {
+      await gathered(this.pc, 5000);
+      p = readSdp(type, this.pc.localDescription!.sdp);
+    }
+    if (!p.candidates.length) throw new NoNetworkError();
+    return p;
   }
 
   /** Car seat phone: reads the parent's code. The phones then find each other by themselves. */
@@ -284,6 +325,11 @@ export class DirectLink {
     return this.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio' && t.currentDirection === 'sendrecv')?.sender ?? null;
   }
 
+  /** Car seat phone: how loud its own microphone is now, 0 to 100 (null until the link is up). */
+  soundLevel(): Promise<number | null> {
+    return audioInputLevel(this.pc);
+  }
+
   send(m: Record<string, unknown>): boolean {
     if (this.dc?.readyState !== 'open') return false;
     this.dc.send(JSON.stringify(m));
@@ -292,6 +338,7 @@ export class DirectLink {
 
   close(): void {
     clearTimeout(this.lostTimer);
+    clearTimeout(this.giveUpTimer);
     this.state = 'lost';
     this.dc?.close();
     this.pc.close();
@@ -315,4 +362,17 @@ export class QuickRefusedError extends Error {
 /** The phone has no Wi-Fi or hotspot address, so there is nothing to connect over. */
 export class NoNetworkError extends Error {
   constructor() { super('no-network'); }
+}
+
+/**
+ * A phone that has only just started can list no addresses for a moment, even on Wi-Fi. Tries a
+ * few times (each with a new connection) before it is called "no network".
+ */
+export async function whileNoNetwork<T>(attempt: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await attempt(); } catch (e) {
+      if (!(e instanceof NoNetworkError) || i >= tries) throw e;
+      await new Promise((again) => setTimeout(again, 1500));
+    }
+  }
 }

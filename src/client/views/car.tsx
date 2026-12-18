@@ -4,7 +4,7 @@
 // service worker, so it opens without internet too.
 import {
   ArrowLeftIcon, CameraIcon, ExpandIcon, EyeIcon, LampIcon, Loader2Icon, MicIcon, MoonStarIcon, QrCodeIcon, RefreshCwIcon,
-  ScanLineIcon, SettingsIcon, SquareIcon, SwitchCameraIcon, Volume2Icon, VolumeXIcon, WifiIcon, XIcon,
+  ScanLineIcon, SettingsIcon, SquareIcon, SwitchCameraIcon, VideoIcon, VideoOffIcon, Volume2Icon, VolumeXIcon, WifiIcon, XIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Centered } from '@/components/page';
@@ -21,7 +21,7 @@ import {
   carCertificate, forgetPhones, fpTag, newCredentials, ownFp, rememberedParent, rememberedSeat, rememberParent, rememberSeat, remembersAny,
 } from '@/lib/car-memory';
 import { deviceKind } from '@/lib/device';
-import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, QuickRefusedError, remoteFingerprint, unpack, type LinkState } from '@/lib/direct';
+import { codeFromCarQr, DirectLink, NoNetworkError, offerLink, QuickRefusedError, remoteFingerprint, unpack, type LinkState, type SeatStatus } from '@/lib/direct';
 import { b64u } from '../../shared/crypto';
 import { toast } from '@/components/toaster';
 import { prefs } from '@/lib/prefs';
@@ -41,8 +41,6 @@ function phoneName(kind: unknown): string {
   return (typeof kind === 'string' && Object.hasOwn(kinds, kind) ? kinds[kind] : undefined) ?? kinds.other!;
 }
 
-/** What the car seat phone reports every second. */
-interface SeatStatus { sound: number; battery: { level: number; charging: boolean } | null; facing: Facing; cameras: number; night: boolean; light: number }
 
 /** `code`: the car seat phone's code, when a phone's camera app opened its link. */
 export function CarMode({ code }: { code?: string }) {
@@ -625,6 +623,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
       <div className="min-h-dvh bg-black text-white">
         <div ref={box} className="relative h-dvh w-full">
           <video ref={feed} playsInline autoPlay muted={muted} className={cn('size-full object-contain', night && NIGHT_VIEW)} />
+          {st?.camera === false && <div className="absolute inset-0 grid place-items-center bg-black p-6 text-center font-bold">{t.hub.carApp.cameraOffParent}</div>}
           <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
             <Button variant="ghost" size="sm" className="text-white hover:bg-white/15 hover:text-white" onClick={leave}><ArrowLeftIcon className="flip-rtl" /> {t.car.stop}</Button>
             <div className="min-w-0 flex-1 text-center">
@@ -645,6 +644,7 @@ function CarParent({ initial, back }: { initial?: string; back: () => void }) {
                 <Tool onClick={() => link.current?.send({ type: 'camera', facing: st?.facing === 'environment' ? 'user' : 'environment' })} icon={<SwitchCameraIcon />} label={t.watch.tools.switchCamera} />
               )}
               <Tool on={night} onClick={() => { const on = !night; setNight(on); link.current?.send({ type: 'night', on }); }} icon={<MoonStarIcon />} label={t.watch.tools.night} />
+              {st && 'camera' in st && <Tool on={st.camera === false} onClick={() => link.current?.send({ type: 'cam', on: st.camera === false })} icon={st.camera === false ? <VideoIcon /> : <VideoOffIcon />} label={st.camera === false ? t.watch.tools.startCamera : t.watch.tools.stopCamera} />}
               {st && 'light' in st && <Tool on={light > 0} onClick={() => link.current?.send({ type: 'light', level: light ? 0 : START_LIGHT })} icon={<LampIcon />} label={t.watch.tools.light} />}
               <Tool onClick={fullScreen} icon={<ExpandIcon />} label={t.watch.tools.fullScreen} />
             </div>
