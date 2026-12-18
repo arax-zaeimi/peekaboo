@@ -449,6 +449,8 @@ export const hubEn = {
     twoStepSetup: 'Turn on',
     twoStepScan: 'Scan this with your authenticator app, then enter the code it shows.',
     twoStepKey: 'Can’t scan? Enter this key:',
+    twoStepHere: 'Using this phone? Open your authenticator app from here, or enter this key in it:',
+    twoStepOpen: 'Open in my authenticator app',
     twoStepDone: 'Two-step sign-in is on.',
     twoStepDisable: 'Turn off',
     twoStepDisableBody: 'Enter a code from your authenticator app to turn it off.',

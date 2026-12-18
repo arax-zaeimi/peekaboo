@@ -72,10 +72,10 @@ export function Button({ title, onPress, busy, disabled, variant = 'primary' }: 
   );
 }
 
-export function LinkButton({ title, onPress }: { title: string; onPress: () => void }) {
+export function LinkButton({ title, onPress, danger }: { title: string; onPress: () => void; danger?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="link" hitSlop={8} style={styles.linkButton}>
-      <Text style={styles.link}>{title}</Text>
+      <Text style={[styles.link, danger && { color: colors.danger }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -120,6 +120,37 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   );
 }
 
+/** A tappable line in a list: a title, a smaller line under it, and an arrow. */
+export function Row({ title, sub, onPress }: { title: string; sub?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {sub ? <Text style={styles.rowSub} numberOfLines={1}>{sub}</Text> : null}
+      </View>
+      <Text style={styles.arrow}>›</Text>
+    </Pressable>
+  );
+}
+
+/** A choice of a few values, shown side by side. */
+export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <View style={styles.segmented} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => (
+        <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: o.value === value }} style={[styles.segment, o.value === value && styles.segmentOn]}>
+          <Text style={[styles.segmentText, o.value === value && { color: colors.onPrimary }]}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** A short confirmation that something was saved. */
+export function Notice({ text }: { text: string }) {
+  return text ? <Text style={styles.notice} accessibilityRole="alert">{text}</Text> : null;
+}
+
 export function ErrorText({ text }: { text: string }) {
   return text ? <Text style={styles.error} accessibilityRole="alert">{text}</Text> : null;
 }
@@ -156,6 +187,16 @@ const styles = StyleSheet.create({
   stepButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, fontWeight: '700', color: colors.text },
   stepValue: { minWidth: 56, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 60 },
+  rowText: { flex: 1, paddingVertical: 12 },
+  rowTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  rowSub: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  arrow: { fontSize: 26, color: colors.muted },
+  segmented: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  segment: { flexGrow: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  segmentOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  segmentText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  notice: { fontSize: 15, fontWeight: '600', color: '#1f7a45' },
   card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 },
   cardTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
   error: { color: colors.danger, backgroundColor: colors.dangerBg, borderRadius: 10, padding: 12, fontSize: 15 },
