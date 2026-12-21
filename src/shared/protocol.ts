@@ -248,6 +248,8 @@ export interface BabyStatus {
    * in front). Parents show those controls when this is true, even for a basic screen.
    */
   scenes?: boolean;
+  /** A basic screen that still plays the family's songs (the phone app). */
+  songs?: boolean;
 }
 
 // ---------- age stages ----------
