@@ -18,6 +18,7 @@ import { platform } from '../../src/client/lib/platform';
 import type { Session } from '../../src/client/lib/session';
 import { keepAlive } from '../modules/keep-alive';
 import { openMedia } from './capture';
+import { PhoneSong } from './phone-song';
 
 export type PhoneMode = Mode;
 
@@ -53,6 +54,8 @@ export class PhoneBaby {
   private stageSend: ((m: object) => void) | null = null;
   private stageReady = false;
   private stageState: StageState | null = null;
+  private volume = 0.5;
+  private readonly song = new PhoneSong(() => this.sendStatus());
   /** Calls of parents talking right now: the sounds wait for them. */
   private talkers = new Set<string>();
 
@@ -199,7 +202,10 @@ export class PhoneBaby {
     }
   }
 
-  private hush(): void { this.toStage({ k: 'hush', on: this.talkers.size > 0 }); }
+  private hush(): void {
+    this.toStage({ k: 'hush', on: this.talkers.size > 0 });
+    this.song.hush(this.talkers.size > 0);
+  }
 
   private onCommand(cmd: BabyCommand, session: string): void {
     switch (cmd.type) {
@@ -208,7 +214,13 @@ export class PhoneBaby {
         if (this.stageReady) this.toStage({ k: 'cmd', cmd });
         else this.mode = cmd.mode === 'sleep' ? 'sleep' : 'rest';
         break;
+      case 'song':
+        // Only a song id: the server checks the family when the file is fetched.
+        if (cmd.id && typeof cmd.id === 'string') this.song.play(cmd.id, cmd.loop !== false, this.volume);
+        else this.song.stop();
+        break;
       case 'scene': case 'auto': case 'extend': case 'ambient': case 'volume':
+        if (cmd.type === 'volume') { this.volume = Math.max(0, Math.min(1, Number(cmd.value) || 0)); this.song.setVolume(this.volume); }
         if (cmd.type === 'ambient' && !['noise', 'heart', 'lullaby'].includes(cmd.sound)) break;
         this.toStage({ k: 'cmd', cmd });
         break;
@@ -299,8 +311,10 @@ export class PhoneBaby {
       cameras: this.cameras,
       night: false,
       light: this.light,
+      song: this.song.id,
       basic: true,
       scenes: !!st,
+      songs: true,
     });
     this.soundPeak = 0;
   }
@@ -314,6 +328,7 @@ export class PhoneBaby {
     this.host?.dispose();
     this.host = null;
     this.toStage({ k: 'hush', on: true }); // the page stops its sounds
+    this.song.stop();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     keepAlive.stop();
