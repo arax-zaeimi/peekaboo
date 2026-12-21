@@ -11,7 +11,7 @@ It shares code with the web app and the server instead of copying it:
 - `../src/client/i18n`: English and Persian text. The phone's language decides which one shows; set a language for
   Peekaboo in the system settings to switch.
 - `../src/client/baby`: the baby screen's scenes and sounds. The phone baby screen runs them inside a WebView
-  (`src/baby-stage.tsx`). The page is bundled into `src/baby-stage.html.ts`; after changing anything in `src/client/baby`,
+  (`src/baby-stage.tsx`). The page is bundled into `src/baby-stage-page.ts`; after changing anything in `src/client/baby`,
   run `npm run build:stage` in the repo root (a test fails if the file is stale). Scenes and sounds play only while the app
   is open; the camera keeps working in the background. Movement alerts, photos and songs are web-only for now.
 

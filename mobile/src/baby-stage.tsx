@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { PhoneBaby } from './baby-engine';
-import { STAGE_HTML } from './baby-stage.html';
+import { STAGE_HTML } from './baby-stage-page';
 
 export function BabyStage({ engine }: { engine: PhoneBaby }) {
   const web = useRef<WebView<object>>(null);

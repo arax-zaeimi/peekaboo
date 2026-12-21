@@ -1,4 +1,4 @@
-// The page the phone app shows in its WebView (built into mobile/src/baby-stage.html.ts by
+// The page the phone app shows in its WebView (built into mobile/src/baby-stage-page.ts by
 // scripts/build-stage.mjs). The app sends commands in with `window.__stage` and gets the state back
 // through ReactNativeWebView.postMessage.
 import type { BabyCommand, Mode } from '../../shared/protocol.js';
