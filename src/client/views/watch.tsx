@@ -271,6 +271,8 @@ export function Watch({ session: s, babyId, approvals, guest }: {
   const live = state === 'live';
   // A phone app as the baby screen only watches: no scenes or sounds, movement reading or night view.
   const basic = !!st?.basic;
+  // Scenes, sounds and screen time: every web baby screen, and the phone app while it is open in front.
+  const scenes = !basic || !!st?.scenes;
   const also = (st?.watching ?? []).filter((id) => id !== s.identity.id).map(nameOf);
   const shownBy = st?.showingParentId && st.showingParentId !== s.identity.id ? nameOf(st.showingParentId) : '';
   const stageId = st?.stage;
@@ -390,24 +392,24 @@ export function Watch({ session: s, babyId, approvals, guest }: {
             <CardHeader><CardTitle>{t.watch.screen}</CardTitle></CardHeader>
             <CardContent className="grid gap-5">
               <ToggleGroup type="single" value={st?.mode ?? ''} onValueChange={(v) => v && send({ type: 'mode', mode: v as Mode })} aria-label={t.baby.modeAria} disabled={!st}>
-                {!basic && <ToggleGroupItem value="play"><PlayIcon /> {t.modes.play}</ToggleGroupItem>}
+                {scenes && <ToggleGroupItem value="play"><PlayIcon /> {t.modes.play}</ToggleGroupItem>}
                 <ToggleGroupItem value="rest"><SunMediumIcon /> {t.modes.rest}</ToggleGroupItem>
                 <ToggleGroupItem value="sleep"><MoonIcon /> {t.modes.sleep}</ToggleGroupItem>
               </ToggleGroup>
               <p className="text-muted-foreground -mt-2 text-sm">
                 {!st ? t.watch.waiting
-                  : basic ? `${st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote} ${t.hub.phoneBaby.scenesNote}`
+                  : !scenes ? `${st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote} ${t.hub.phoneBaby.scenesNote}`
                   : st.mode === 'play' ? (st.left == null ? t.watch.playing : t.watch.playingLeft(clock(st.left)))
                     : st.mode === 'rest' ? t.watch.restNote : t.watch.sleepNote}
                 {st?.battery && t.watch.battery(st.battery.level, st.battery.charging)}
               </p>
-              {st && !basic && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
+              {st && scenes && (st.mode === 'rest' || (st.mode === 'play' && st.left != null && st.left < 120)) && (
                 <Button variant="outline" size="sm" className="-mt-2 justify-self-start" onClick={() => send({ type: 'extend' })}>{t.watch.tenMore}</Button>
               )}
-              {!guest && !basic && (
+              {!guest && scenes && (
                 <AgeSetting months={months} disabled={!st} onSave={(m) => { setAge(m); send({ type: 'age', months: m }); setTimeout(() => setAge(null), 1500); }} />
               )}
-              {!basic && <div className="grid gap-2">
+              {scenes && <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold">{t.watch.scenes} <span className="text-muted-foreground text-sm font-medium">{t.watch.scenesFor(sceneList.length, (stageId && t.stages[stageId]?.label) || t.watch.thisAge)}</span></h3>
                   <label className="flex items-center gap-2 text-sm font-bold">
@@ -421,7 +423,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 </div>
                 <p className="text-muted-foreground text-xs">{t.watch.autoNote}</p>
               </div>}
-              {!basic && <div className="grid gap-2">
+              {scenes && <div className="grid gap-2">
                 <h3 className="flex items-center gap-2 font-extrabold"><MusicIcon className="size-4" /> {t.watch.soundsTitle}</h3>
                 <div className="flex flex-wrap gap-2">
                   {AMBIENT.map((k) => (

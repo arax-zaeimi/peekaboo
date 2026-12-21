@@ -243,6 +243,11 @@ export interface BabyStatus {
    * (a phone app as the baby screen). Watching screens leave those controls out.
    */
   basic?: boolean;
+  /**
+   * A basic baby screen that does have scenes, sounds and screen time (the phone app while it is open
+   * in front). Parents show those controls when this is true, even for a basic screen.
+   */
+  scenes?: boolean;
 }
 
 // ---------- age stages ----------

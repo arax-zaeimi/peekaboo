@@ -1,13 +1,16 @@
 // This phone as the baby screen: camera and microphone go to the parents who watch, over the
-// same encrypted calls as the web baby screen (BabyHost). It is the "basic" kind: a calm dark
-// screen with a night light, no scenes or lullabies, no movement reading (see BabyStatus.basic).
+// same encrypted calls as the web baby screen (BabyHost). While the app is open in front, the web
+// baby screen's scenes, rest and sleep screens and sounds run in a WebView (baby-stage.tsx) and are
+// driven by the parents' commands. There is no movement reading, photo or night view (see
+// BabyStatus.basic); with the app closed the screen is just the quiet watcher (BabyStatus.scenes).
 //
 // The camera and microphone are on only while someone watches (or for a short while after), and a
 // parent can turn them off from afar. Between watches the phone is "armed": nothing is recorded or
 // sent, but the connection to the family stays up, so a parent who taps Watch gets the picture at
 // once. A foreground service (modules/keep-alive) keeps all this running when the app is closed.
 import InCallManager from 'react-native-incall-manager';
-import { stageFor, type BabyCommand } from '../../src/shared/protocol';
+import { stageFor, type BabyCommand, type Mode } from '../../src/shared/protocol';
+import type { StageState } from '../../src/client/baby/stage';
 import { BabyHost } from '../../src/client/lib/call';
 import { countCameras, facingOf, openCamera, type Facing } from '../../src/client/lib/camera';
 import { nextLight } from '../../src/client/lib/light';
@@ -16,7 +19,10 @@ import type { Session } from '../../src/client/lib/session';
 import { keepAlive } from '../modules/keep-alive';
 import { openMedia } from './capture';
 
-export type PhoneMode = 'rest' | 'sleep';
+export type PhoneMode = Mode;
+
+/** How long a play session lasts before the screen rests, as on the web baby screen. */
+const LIMIT_MIN = 20;
 
 /** How long the camera stays on after the last parent leaves, in case they come right back. */
 const IDLE_MS = 30_000;
@@ -43,6 +49,12 @@ export class PhoneBaby {
   private soundPeak = 0;
   private switching = false;
   private armed = false;
+  /** Sends a message to the scenes-and-sounds page, while a screen shows it. */
+  private stageSend: ((m: object) => void) | null = null;
+  private stageReady = false;
+  private stageState: StageState | null = null;
+  /** Calls of parents talking right now: the sounds wait for them. */
+  private talkers = new Set<string>();
 
   constructor(private s: Session, private changed: () => void, private note: { title: string; text: string }) {}
 
@@ -69,6 +81,7 @@ export class PhoneBaby {
         else {
           this.remote.delete(session);
           if (this.showing === session) this.showing = null;
+          if (this.talkers.delete(session)) this.hush();
         }
         this.showParent();
       },
@@ -137,15 +150,74 @@ export class PhoneBaby {
   }
 
   setMode(mode: PhoneMode): void {
-    this.mode = mode;
+    if (this.stageReady) this.toStage({ k: 'cmd', cmd: { type: 'mode', mode } });
+    else this.mode = mode === 'sleep' ? 'sleep' : 'rest';
     this.update();
   }
 
+  // ---------- scenes and sounds (the WebView page) ----------
+  /** True while a screen shows the scenes-and-sounds page and it is ready. */
+  get hasStage(): boolean { return this.stageReady; }
+
+  attachStage(send: (m: object) => void): void {
+    this.stageSend = send;
+  }
+
+  detachStage(): void {
+    this.stageSend = null;
+    this.stageReady = false;
+    this.stageState = null;
+    if (this.mode === 'play') this.mode = 'rest';
+    this.update();
+  }
+
+  private toStage(m: object): void { this.stageSend?.(m); }
+
+  /** A message from the page: it is ready (or ready again after being reloaded), or its state changed. */
+  onStageMessage(raw: string): void {
+    let m: { k: string; state?: StageState; text?: string };
+    try { m = JSON.parse(raw); } catch { return; }
+    if (m.k === 'ready') {
+      this.stageReady = true;
+      const was = this.stageState;
+      this.toStage({ k: 'init', months: this.months, limitMin: LIMIT_MIN, mode: this.mode });
+      // A page that was reloaded starts over: give it back what it was doing.
+      if (was) {
+        this.toStage({ k: 'cmd', cmd: { type: 'volume', value: was.volume } });
+        for (const sound of was.ambient) this.toStage({ k: 'cmd', cmd: { type: 'ambient', sound, on: true } });
+      }
+      this.toStage({ k: 'hush', on: this.talkers.size > 0 });
+      this.toStage({ k: 'showing', on: !!this.shown });
+      this.update();
+    } else if (m.k === 'state' && m.state) {
+      this.stageState = m.state;
+      this.mode = m.state.mode;
+      if (m.state.months !== this.months) { this.months = m.state.months; void platform().kv.set('months', this.months); }
+      this.update();
+    } else if (m.k === 'error') {
+      console.warn('Baby screen page:', m.text);
+    }
+  }
+
+  private hush(): void { this.toStage({ k: 'hush', on: this.talkers.size > 0 }); }
+
   private onCommand(cmd: BabyCommand, session: string): void {
     switch (cmd.type) {
-      // This screen has no Play: a parent who asks for it gets the quiet screen.
-      case 'mode': this.mode = cmd.mode === 'sleep' ? 'sleep' : 'rest'; break;
-      case 'age': this.months = Math.max(0, Math.min(36, Math.round(Number(cmd.months) || 0))); void platform().kv.set('months', this.months); break;
+      // Without the scenes page (the app is closed) there is no Play: a parent who asks gets the quiet screen.
+      case 'mode':
+        if (this.stageReady) this.toStage({ k: 'cmd', cmd });
+        else this.mode = cmd.mode === 'sleep' ? 'sleep' : 'rest';
+        break;
+      case 'scene': case 'auto': case 'extend': case 'ambient': case 'volume':
+        if (cmd.type === 'ambient' && !['noise', 'heart', 'lullaby'].includes(cmd.sound)) break;
+        this.toStage({ k: 'cmd', cmd });
+        break;
+      case 'age':
+        this.months = Math.max(0, Math.min(36, Math.round(Number(cmd.months) || 0)));
+        void platform().kv.set('months', this.months);
+        this.toStage({ k: 'cmd', cmd });
+        break;
+      case 'talk': if (cmd.on) this.talkers.add(session); else this.talkers.delete(session); this.hush(); break;
       case 'camera': if (cmd.facing === 'user' || cmd.facing === 'environment') void this.setCamera(cmd.facing); break;
       case 'light': this.setLight(cmd.level); break;
       case 'show-parent': this.showing = cmd.on ? session : this.showing === session ? null : this.showing; this.showParent(); return;
@@ -194,6 +266,7 @@ export class PhoneBaby {
 
   private showParent(): void {
     this.shown = (this.showing && this.remote.get(this.showing)) || null;
+    this.toStage({ k: 'showing', on: !!this.shown });
     this.update();
   }
 
@@ -204,6 +277,7 @@ export class PhoneBaby {
 
   private sendStatus(): void {
     if (!this.host) return;
+    const st = this.stageReady ? this.stageState : null;
     this.host.broadcast({
       type: 'status',
       sound: Math.round(this.soundPeak),
@@ -211,11 +285,11 @@ export class PhoneBaby {
       mode: this.mode,
       months: this.months,
       stage: stageFor(this.months).id,
-      scene: null,
-      auto: false,
-      ambient: [],
-      volume: 0,
-      left: null,
+      scene: st?.scene ?? null,
+      auto: st?.auto ?? false,
+      ambient: st?.ambient ?? [],
+      volume: st?.volume ?? 0,
+      left: st?.left ?? null,
       battery: null,
       camera: this.switching || this.healthy(),
       showingParent: !!this.showing,
@@ -226,6 +300,7 @@ export class PhoneBaby {
       night: false,
       light: this.light,
       basic: true,
+      scenes: !!st,
     });
     this.soundPeak = 0;
   }
@@ -238,6 +313,7 @@ export class PhoneBaby {
     this.timers = [];
     this.host?.dispose();
     this.host = null;
+    this.toStage({ k: 'hush', on: true }); // the page stops its sounds
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     keepAlive.stop();

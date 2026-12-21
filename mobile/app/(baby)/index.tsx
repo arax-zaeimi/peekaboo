@@ -12,6 +12,7 @@ import { lightColor } from '../../../src/client/lib/light';
 import { platform } from '../../../src/client/lib/platform';
 import type { Session } from '../../../src/client/lib/session';
 import type { PhoneBaby, PhoneMode } from '../../src/baby-engine';
+import { BabyStage } from '../../src/baby-stage';
 import { arm, babyEngine, disarm, useBabyEngine } from '../../src/baby-runtime';
 import { sessionEnded, start as restartApp } from '../../src/auth';
 import { SERVER_HOST, SERVER_ORIGIN } from '../../src/config';
@@ -126,10 +127,13 @@ function Running({ s, engine: e }: { s: Session; engine: PhoneBaby }) {
   const light = e.light;
   const watching = e.watching.length > 0;
   return (
-    <View style={[styles.fill, { backgroundColor: light ? lightColor(light) : '#000' }]}>
+    <View style={[styles.fill, { backgroundColor: '#000' }]}>
       <StatusBar hidden />
+      {/* Scenes, the quiet moon and the sounds: the web baby screen's, in a WebView. */}
+      <BabyStage engine={e} />
       {e.shown ? <RTCView streamURL={(e.shown as unknown as { toURL(): string }).toURL()} objectFit="cover" style={StyleSheet.absoluteFill} /> : null}
-      {!e.shown && !light && e.mode === 'rest' ? <Moon /> : null}
+      {!e.shown && !light && e.mode === 'rest' && !e.hasStage ? <Moon /> : null}
+      {light ? <View style={[StyleSheet.absoluteFill, { backgroundColor: lightColor(light) }]} /> : null}
       {watching ? <View style={[styles.dot, { top: insets.top + 16 }]} accessibilityLabel={t.baby.watchingDot} /> : null}
       <HoldButton top={insets.top + 12} label={t.baby.holdAria} hint={parents.length === 0 ? t.baby.holdHint : undefined} onOpen={() => setPanel(true)} />
       {panel ? <Panel s={s} engine={e} close={() => setPanel(false)} stop={turnOff} /> : null}
@@ -214,7 +218,10 @@ function Panel({ s, engine, close, stop }: { s: Session; engine: PhoneBaby; clos
       </View>
     );
   }
-  const modes: { value: PhoneMode; label: string }[] = [{ value: 'rest', label: t.modes.rest }, { value: 'sleep', label: t.modes.sleep }];
+  const modes: { value: PhoneMode; label: string }[] = [
+    ...(engine.hasStage ? [{ value: 'play' as const, label: t.modes.play }] : []),
+    { value: 'rest', label: t.modes.rest }, { value: 'sleep', label: t.modes.sleep },
+  ];
   return (
     <View style={[styles.panel, { paddingTop: insets.top + 12 }]} accessibilityViewIsModal>
       <ScrollView contentContainerStyle={styles.panelBody}>
