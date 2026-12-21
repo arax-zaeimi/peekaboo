@@ -25,6 +25,11 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       AI_PER_DAY: ${AI_PER_DAY:-30}
+      # Optional: the private bucket for the family song library (made by infra/songs). Without it, songs stay on the data volume.
+      SONGS_BUCKET: ${SONGS_BUCKET:-}
+      SONGS_REGION: ${SONGS_REGION:-}
+      SONGS_ACCESS_KEY_ID: ${SONGS_ACCESS_KEY_ID:-}
+      SONGS_SECRET_ACCESS_KEY: ${SONGS_SECRET_ACCESS_KEY:-}
     volumes:
       - app-data:/data
     read_only: true

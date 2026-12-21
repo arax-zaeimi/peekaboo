@@ -5,6 +5,7 @@ import type { Tickets } from './auth.js';
 import type { Config } from './config.js';
 import type { DeviceRow, Store } from './db.js';
 import type { Hub } from './hub.js';
+import type { SongFiles } from './songs.js';
 import type { RateLimiter } from './security.js';
 import type { Vault } from './vault.js';
 
@@ -29,6 +30,9 @@ export interface Ctx {
  * - device: an approved family device (parent or baby screen), never a guest
  * - parent: an approved parent device
  */
+/** A handler that wrote the response itself (a download) returns this, so the server adds no JSON. */
+export const HANDLED = Symbol('handled');
+
 export type Auth = 'none' | 'viewer' | 'pending' | 'device' | 'parent';
 export interface Route { auth: Auth; handler: (ctx: Ctx) => Promise<unknown> | unknown }
 export type Routes = Record<string, Route>;
@@ -40,7 +44,8 @@ export interface Deps {
   vault: Vault;
   tickets: Tickets;
   ai: Ai;
-  limits: { family: RateLimiter; invite: RateLimiter; api: RateLimiter; auth: RateLimiter; ai: RateLimiter };
+  songs: SongFiles;
+  limits: { family: RateLimiter; invite: RateLimiter; api: RateLimiter; auth: RateLimiter; ai: RateLimiter; upload: RateLimiter };
 }
 
 export function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {

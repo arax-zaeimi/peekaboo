@@ -22,16 +22,19 @@ export class Sounds {
   reopen(): void {
     if (!this.ctx) return;
     const playing = this.playing();
+    const song = this.songId ? { id: this.songId, loop: this.songLoop } : null;
     this.stopAll();
     void this.ctx.close();
     this.ctx = null;
     this.unlock();
     playing.forEach((sound) => this.start(sound));
+    if (song) this.playSong(song.id, song.loop);
   }
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
+    if (this.song) this.song.volume = this.volume;
   }
 
   /** While a parent talks, the scenes' own sounds wait (the baby should hear the parent). */
@@ -86,7 +89,39 @@ export class Sounds {
     delete this.loops[sound];
   }
 
-  stopAll(): void { (Object.keys(this.loops) as Ambient[]).forEach((k) => this.stop(k)); }
+  stopAll(): void {
+    (Object.keys(this.loops) as Ambient[]).forEach((k) => this.stop(k));
+    this.stopSong();
+  }
+
+  /** One of the family's songs (an MP3 the server keeps), played through the page's own audio. */
+  private song: HTMLAudioElement | null = null;
+  songId: string | null = null;
+  private songLoop = true;
+
+  playSong(id: string, loop: boolean): void {
+    this.stopSong();
+    const a = new Audio(`/api/songs/audio?id=${encodeURIComponent(id)}`);
+    a.loop = loop;
+    a.volume = this.volume;
+    const done = () => { if (this.song === a) { this.song = null; this.songId = null; } };
+    a.addEventListener('ended', done);
+    a.addEventListener('error', done);
+    this.song = a;
+    this.songId = id;
+    this.songLoop = loop;
+    void a.play().catch(done);
+  }
+
+  stopSong(): void {
+    const a = this.song;
+    this.song = null;
+    this.songId = null;
+    if (!a) return;
+    a.pause();
+    a.removeAttribute('src');
+    a.load();
+  }
 
   playing(): Ambient[] { return Object.keys(this.loops) as Ambient[]; }
 

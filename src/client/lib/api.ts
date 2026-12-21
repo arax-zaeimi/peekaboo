@@ -3,7 +3,7 @@ import type { Plan, PlanData } from '../../shared/pets.js';
 import { platform } from './platform.js';
 import type {
   AccountInfo, FamilySettings, GuestOpenResponse, GuestPermission, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
-  ServerFeatures, ShareInfo,
+  ServerFeatures, ShareInfo, Song, SongLibrary,
 } from '../../shared/protocol.js';
 
 export class ApiError extends Error {
@@ -102,6 +102,26 @@ export const api = {
   addPlan: (babyId: string, data: PlanData) => call<{ plan: Plan }>('POST', '/api/plans', { babyId, data }),
   updatePlan: (id: string, data: PlanData) => call<{ plan: Plan }>('POST', '/api/plans/update', { id, data }),
   deletePlan: (id: string) => call('POST', '/api/plans/delete', { id }),
+
+  // ---------- songs ----------
+  songs: () => call<SongLibrary>('GET', '/api/songs'),
+  renameSong: (id: string, title: string) => call('POST', '/api/songs/rename', { id, title }),
+  deleteSong: (id: string) => call('POST', '/api/songs/delete', { id }),
+  /** The MP3 file itself goes in the body. */
+  async uploadSong(file: Blob, title: string): Promise<Song> {
+    const server = platform().server;
+    let r: Response;
+    try {
+      r = await fetch(`${server.url}/api/songs/upload${q({ title })}`, {
+        method: 'PUT', credentials: 'same-origin', headers: { ...server.headers(), 'content-type': 'audio/mpeg' }, body: file,
+      });
+    } catch {
+      throw new ApiError(0, 'No connection. Check the internet and try again.');
+    }
+    const data = await r.json().catch(() => ({})) as { error?: string; song?: Song };
+    if (!r.ok || !data.song) throw new ApiError(r.status, data.error ?? 'Something went wrong. Please try again.');
+    return data.song;
+  },
 
   // ---------- smart insights ----------
   insight: (baby: string) => call<{ insight: Insight | null; fresh: boolean }>('GET', '/api/insights' + q({ baby })),

@@ -64,6 +64,12 @@ export interface FamilySettings {
   ai: boolean;
 }
 
+/** One MP3 in the family's song library. */
+export interface Song { id: string; title: string; size: number; createdAt: number }
+
+/** What the song library holds, with the family's limits. */
+export interface SongLibrary { songs: Song[]; usedBytes: number; maxBytes: number; maxSongs: number; maxSongBytes: number }
+
 /** What this server offers, for the sign-in and settings screens. */
 export interface ServerFeatures { google: boolean; ai: boolean; aiProvider: 'anthropic' | 'openai' | null }
 
@@ -129,6 +135,8 @@ export type ServerMessage =
   | { t: 'adopt-offer'; lookupId: string }
   /** Tracker records changed (another parent logged something). */
   | { t: 'care-changed'; babyId: string | null }
+  /** A parent added, renamed or removed a song. */
+  | { t: 'songs-changed' }
   /** Someone signed in to a parent account on a new device; trusted parents may let it watch. */
   | { t: 'new-sign-in'; deviceId: string };
 
@@ -154,6 +162,8 @@ export type BabyCommand =
   | { type: 'extend' }
   | { type: 'ambient'; sound: Ambient; on: boolean }
   | { type: 'volume'; value: number }
+  /** Plays one of the family's songs on the baby screen (`id` null stops it). The baby screen fetches it from the server itself. */
+  | { type: 'song'; id: string | null; loop?: boolean }
   | { type: 'show-parent'; on: boolean }
   /** A parent started or stopped talking: the baby screen stops its sounds so the baby hears them. */
   | { type: 'talk'; on: boolean }
@@ -183,6 +193,8 @@ export interface BabyStatus {
   scene: string | null;
   auto: boolean;
   ambient: Ambient[];
+  /** The song playing now, if any. */
+  song?: string | null;
   volume: number;
   left: number | null;
   battery: { level: number; charging: boolean } | null;

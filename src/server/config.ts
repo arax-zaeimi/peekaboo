@@ -38,6 +38,11 @@ export interface Config {
     /** AI requests per family per day. */
     perDay: number;
   };
+  /**
+   * The family song library. Files go to a private S3 bucket when SONGS_BUCKET is set,
+   * else to the data folder (development, tests).
+   */
+  songs: { bucket: string | null; region: string; accessKeyId: string; secretAccessKey: string; maxBytes: number; familyBytes: number; maxCount: number };
   /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute, sign-in attempts per 10 minutes. */
   limits: { family: number; invite: number; api: number; auth: number };
 }
@@ -93,6 +98,15 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       openaiKey: env.OPENAI_API_KEY ?? '',
       openaiModel: env.OPENAI_MODEL || 'gpt-5',
       perDay: Number(env.AI_PER_DAY ?? 30),
+    },
+    songs: {
+      bucket: env.SONGS_BUCKET?.trim() || null,
+      region: env.SONGS_REGION?.trim() || 'ca-central-1',
+      accessKeyId: env.SONGS_ACCESS_KEY_ID?.trim() ?? '',
+      secretAccessKey: env.SONGS_SECRET_ACCESS_KEY?.trim() ?? '',
+      maxBytes: 15 * 1024 * 1024,
+      familyBytes: 300 * 1024 * 1024,
+      maxCount: 100,
     },
     limits: { family: 10, invite: 20, api: 240, auth: 20 },
     ...overrides,

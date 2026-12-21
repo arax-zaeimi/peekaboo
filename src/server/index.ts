@@ -9,6 +9,7 @@ import { loadConfig, type Config } from './config.js';
 import { Store } from './db.js';
 import { Hub } from './hub.js';
 import { RateLimiter } from './security.js';
+import { songFiles } from './songs.js';
 import { Vault } from './vault.js';
 
 export interface Running { http: http.Server; https?: https.Server; store: Store; hub: Hub; close(): Promise<void> }
@@ -19,20 +20,23 @@ export async function startServer(overrides: Partial<Config> = {}, dbFile?: stri
   const vault = new Vault(cfg.dataKey);
   const store = new Store(dbFile ?? path.join(cfg.dataDir, 'peekaboo.db'), vault);
   const hub = new Hub(store, cfg);
+  const songs = songFiles(cfg);
   const handle = createApp({
-    store, hub, cfg, vault, tickets: new Tickets(), ai: new Ai(cfg),
+    store, hub, cfg, vault, tickets: new Tickets(), ai: new Ai(cfg), songs,
     limits: {
       family: new RateLimiter(cfg.limits.family, 3600_000),
       invite: new RateLimiter(cfg.limits.invite, 600_000),
       api: new RateLimiter(cfg.limits.api, 60_000),
       auth: new RateLimiter(cfg.limits.auth, 600_000),
       ai: new RateLimiter(10, 60_000),
+      upload: new RateLimiter(20, 600_000),
     },
   });
 
   const server = http.createServer((req, res) => void handle(req, res));
   server.headersTimeout = 15_000;
-  server.requestTimeout = 30_000;
+  // A song upload (up to 15 MB) has to fit in this, also on a slow phone connection.
+  server.requestTimeout = 120_000;
   hub.attach(server);
   await new Promise<void>((resolve) => server.listen(cfg.port, cfg.host, resolve));
 
@@ -43,7 +47,11 @@ export async function startServer(overrides: Partial<Config> = {}, dbFile?: stri
     await new Promise<void>((resolve) => secure!.listen(cfg.devHttpsPort!, cfg.host, resolve));
   }
 
-  const purge = setInterval(() => store.purgeExpired(), 60_000);
+  const purge = setInterval(() => {
+    store.purgeExpired();
+    // Songs of families that were deleted: remove their files too.
+    for (const key of store.takeOrphanSongs()) songs.remove(key).catch(() => console.error('Could not remove a song file.'));
+  }, 60_000);
 
   return {
     http: server, https: secure, store, hub,

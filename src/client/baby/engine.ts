@@ -352,6 +352,11 @@ export class BabyEngine {
         if (cmd.on) this.sounds.start(cmd.sound); else this.sounds.stop(cmd.sound);
         break;
       case 'volume': this.sounds.setVolume(Number(cmd.value)); break;
+      case 'song':
+        // Only a family's own song id: the server checks the family again when the file is fetched.
+        if (cmd.id === null) this.sounds.stopSong();
+        else if (typeof cmd.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(cmd.id) && !this.talkers.size) this.sounds.playSong(cmd.id, cmd.loop !== false);
+        break;
       case 'talk': this.setTalking(session, !!cmd.on); break;
       case 'show-parent': this.showParent(cmd.on ? session : st.showing === session ? null : st.showing); break;
       case 'photo': void this.sendPhoto(session, String(cmd.id)); break;
@@ -459,6 +464,7 @@ export class BabyEngine {
       scene: this.scene?.id ?? null,
       auto: st.auto,
       ambient: this.sounds.playing(),
+      song: this.sounds.songId,
       volume: this.sounds.volume,
       left: this.left(),
       battery: this.battery,

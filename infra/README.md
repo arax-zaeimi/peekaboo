@@ -11,6 +11,8 @@ Everything Peekaboo runs on in AWS and GitHub is described here, so it can be br
 | GitHub `production` environment, its variables and secrets, the repository variable | `stack/github.tf` |
 | Private, encrypted, versioned S3 bucket for Terraform's state | `bootstrap/main.tf` |
 
+| Private, encrypted S3 bucket for the family song library, and the one IAM user the server uses to reach it | `songs/` (a separate state, run with `--module songs`) |
+
 ## Before you start
 
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.10 or later.
@@ -33,6 +35,17 @@ node scripts/infra.mjs down --state     # ...and the state bucket too
 To move a running server to a new name: point an A record for the name at the server (DNS only, not proxied, so TURN on port 3478 reaches it), then set the GitHub `production` variables `APP_DOMAIN` to the new name and `EXTRA_DOMAINS` to the old one, and deploy. Each deploy writes both into the server's `.env`; Caddy gets certificates for all of them. Keep the old name in `EXTRA_DOMAINS` while families still use it: devices keep their pairing per address, so dropping it makes them pair again.
 
 **`down` is a reset.** It deletes the server and its data (every family's pairing) and releases the IP. A later `up` gets a new IP and so a new address, and families set their devices up again.
+
+## The song bucket
+
+The server keeps parents' uploaded songs in a private S3 bucket. It is a separate Terraform state, so it can be added to a running server without touching it:
+
+```bash
+node scripts/infra.mjs plan --module songs   # what would be made
+node scripts/infra.mjs up --module songs     # the bucket, one IAM user that can only get, put and delete songs in it, and its key
+```
+
+`up` also writes `SONGS_BUCKET`, `SONGS_REGION` (variables) and `SONGS_ACCESS_KEY_ID`, `SONGS_SECRET_ACCESS_KEY` (secrets) into the GitHub `production` environment. The next deploy hands them to the server. Without them the server keeps songs on its data volume, so do this **before** the first deploy that has songs, or songs added earlier stay on the volume. `down --module songs` refuses while songs are in the bucket.
 
 ## Settings
 

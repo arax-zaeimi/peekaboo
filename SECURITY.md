@@ -142,8 +142,9 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 | Guest links: lookup id, label, MAC'd roster, end time | Shared live views (removed when they end) |
 | Baby profiles and log entries, **encrypted** (type and times in the clear for sorting) | The family's baby log |
 | Family settings, last smart insight per baby, daily AI request count | Settings and limits |
+| Songs a parent uploads: the MP3 file (private S3 bucket, encrypted by S3, or the data volume), its title **encrypted**, size and time | The family's song library |
 
-No video, audio or images, and no IP addresses (rate limits are kept in memory only).
+No video, live audio or photos, and no IP addresses (rate limits are kept in memory only). The only audio the server keeps is the songs a parent chose to upload. A song is served only to an approved parent or baby-screen device of the same family, through the server (the bucket has no public access and no link is ever given out), and it is deleted with the song or the family.
 
 ## Residual risks
 

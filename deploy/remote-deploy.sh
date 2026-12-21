@@ -19,6 +19,7 @@ if [[ -s "$SETTINGS" ]]; then
     key="${line%%=*}"
     case "$key" in
       ANTHROPIC_API_KEY|OPENAI_API_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_CLIENT_ID|AI_PROVIDER|ANTHROPIC_MODEL|OPENAI_MODEL|AI_PER_DAY) ;;
+      SONGS_BUCKET|SONGS_REGION|SONGS_ACCESS_KEY_ID|SONGS_SECRET_ACCESS_KEY) ;;
       DOMAIN|EXTRA_DOMAINS)
         # Host names only (EXTRA_DOMAINS: comma-separated). Caddy wants ", " between site addresses.
         value="${line#*=}"

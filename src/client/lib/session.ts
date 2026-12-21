@@ -15,6 +15,7 @@ export class Session {
   /** The sign-in ended (expired or signed out elsewhere). The keys stay, so signing in again reconnects this device. */
   onSignedOut: () => void = () => {};
   private careListeners = new Set<(babyId: string | null) => void>();
+  private songListeners = new Set<() => void>();
   private signInListeners = new Set<(deviceId: string) => void>();
 
   private constructor(public identity: Identity, public me: MeResponse, private guestRoster?: RosterEntry[]) {
@@ -25,6 +26,7 @@ export class Session {
       else if (m.t === 'removed') this.onRemoved();
       else if (m.t === 'signed-out') this.onSignedOut();
       else if (m.t === 'care-changed') for (const fn of [...this.careListeners]) fn(m.babyId);
+      else if (m.t === 'songs-changed') for (const fn of [...this.songListeners]) fn();
       else if (m.t === 'new-sign-in') { void this.refresh(); for (const fn of [...this.signInListeners]) fn(m.deviceId); }
     });
   }
@@ -75,6 +77,12 @@ export class Session {
   onCare(fn: (babyId: string | null) => void): () => void {
     this.careListeners.add(fn);
     return () => this.careListeners.delete(fn);
+  }
+
+  /** Calls `fn` when a parent adds, renames or removes a song. */
+  onSongs(fn: () => void): () => void {
+    this.songListeners.add(fn);
+    return () => this.songListeners.delete(fn);
   }
 
   onNewSignIn(fn: (deviceId: string) => void): () => void {
