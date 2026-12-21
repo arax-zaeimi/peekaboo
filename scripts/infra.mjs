@@ -7,6 +7,8 @@
 //   node scripts/infra.mjs down --state    ...and also the S3 bucket that holds Terraform's state
 //   node scripts/infra.mjs output          print the stack's URL, IP and so on
 //
+// Add --module songs to work on the song bucket instead of the server (infra/songs).
+//
 // Options: --stack <name> (default "peekaboo"; settings in infra/stacks/<name>.tfvars),
 // --yes (don't ask), --deploy (after `up`, run the GitHub deploy workflow).
 // Anything after `--` goes straight to terraform.
@@ -20,7 +22,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bootstrapDir = path.join(root, 'infra', 'bootstrap');
-const stackDir = path.join(root, 'infra', 'stack');
+const argvForModule = process.argv.slice(2);
+const moduleIndex = argvForModule.indexOf('--module');
+const moduleName = moduleIndex >= 0 ? argvForModule[moduleIndex + 1] : 'stack';
+if (!['stack', 'songs'].includes(moduleName)) { console.error('--module is stack or songs.'); process.exit(1); }
+const stackDir = path.join(root, 'infra', moduleName);
 
 const argv = process.argv.slice(2);
 const dashdash = argv.indexOf('--');
@@ -69,7 +75,7 @@ function stackInit({ bucket, region }) {
   tf(stackDir, [
     'init', '-input=false', '-reconfigure',
     `-backend-config=bucket=${bucket}`,
-    `-backend-config=key=stacks/${stack}.tfstate`,
+    `-backend-config=key=stacks/${stack}${moduleName === 'stack' ? '' : `-${moduleName}`}.tfstate`,
     `-backend-config=region=${region}`,
   ]);
 }
@@ -82,7 +88,7 @@ function githubToken() {
 
 function stackVars() {
   const v = [`-var=name=${stack}`];
-  if (fs.existsSync(varFile)) v.push(`-var-file=${varFile}`);
+  if (moduleName === 'stack' && fs.existsSync(varFile)) v.push(`-var-file=${varFile}`);
   return v;
 }
 
@@ -100,6 +106,7 @@ switch (command) {
     if (command === 'plan') { tf(stackDir, ['plan', '-input=false', ...stackVars(), ...passthrough]); break; }
     tf(stackDir, ['apply', '-input=false', ...(yes ? ['-auto-approve'] : []), ...stackVars(), ...passthrough]);
     const o = outputs();
+    if (moduleName === 'songs') { console.log(`\nSong bucket "${o.bucket?.value}" is ready. The next deploy hands it to the server.`); break; }
     console.log(`\nPeekaboo "${stack}" is up: ${o.url?.value ?? '(no url)'}  (${o.ip?.value ?? ''})`);
     console.log('A new server needs a minute or two to finish installing Docker before its first deploy.');
     if (flag('--deploy')) {
@@ -114,7 +121,9 @@ switch (command) {
     const state = bootstrap();
     githubToken();
     stackInit(state);
-    console.log(`\nThis deletes the "${stack}" server and everything on it, including every family's pairing.`);
+    console.log(moduleName === 'songs'
+      ? '\nThis deletes the song bucket. It refuses while songs are in it (unless force_destroy is set).'
+      : `\nThis deletes the "${stack}" server and everything on it, including every family's pairing.`);
     tf(stackDir, ['destroy', '-input=false', ...(yes ? ['-auto-approve'] : []), ...stackVars(), ...passthrough]);
     if (flag('--state')) {
       console.log('\n== Removing the state bucket');

@@ -9,7 +9,7 @@ import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
 import type { Plan, PlanData } from '../shared/pets.js';
 import type {
-  DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo,
+  DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo, Song,
 } from '../shared/protocol.js';
 import type { Vault } from './vault.js';
 
@@ -257,6 +257,23 @@ export class Store {
         this.db.exec('PRAGMA user_version = 5');
       });
     }
+    if (version < 6) {
+      // Version 6: the family song library. The title is sealed like other family text; the MP3 file
+      // itself is kept by the server's song storage (see songs.ts), named by the song's id.
+      this.tx(() => {
+        this.db.exec(`
+          CREATE TABLE songs (
+            id TEXT PRIMARY KEY,
+            family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+          );
+          CREATE INDEX songs_family ON songs(family_id);
+        `);
+        this.db.exec('PRAGMA user_version = 6');
+      });
+    }
   }
 
   tx<T>(fn: () => T): T {
@@ -335,8 +352,16 @@ export class Store {
     this.db.prepare('UPDATE devices SET token_hash = ?, expires_at = ? WHERE id = ?').run(replacementHash, Date.now() - 1, id);
   }
 
+  /** Song files of families that were deleted, waiting for the server to remove them from storage. */
+  private orphanSongs: string[] = [];
+
   deleteFamily(familyId: string): void {
+    this.orphanSongs.push(...this.songIds(familyId).map((id) => `${familyId}/${id}`));
     this.db.prepare('DELETE FROM families WHERE id = ?').run(familyId);
+  }
+
+  takeOrphanSongs(): string[] {
+    return this.orphanSongs.splice(0);
   }
 
   addEndorsement(deviceId: string, signerId: string, sig: string): void {
@@ -750,6 +775,44 @@ export class Store {
       this.db.prepare('INSERT INTO ai_usage (family_id, day, count) VALUES (?, ?, 1) ON CONFLICT(family_id, day) DO UPDATE SET count = count + 1').run(familyId, day);
       return true;
     });
+  }
+
+  // ======================= songs =======================
+  private songRow(r: { id: string; title: string; size: number; created_at: number }): Song {
+    return { id: r.id, title: this.vault.open<string>(`song:${r.id}`, r.title), size: r.size, createdAt: r.created_at };
+  }
+
+  songs(familyId: string): Song[] {
+    const rows = this.db.prepare('SELECT id, title, size, created_at FROM songs WHERE family_id = ? ORDER BY created_at DESC').all(familyId) as { id: string; title: string; size: number; created_at: number }[];
+    return rows.map((r) => this.songRow(r));
+  }
+
+  song(familyId: string, id: string): Song | undefined {
+    const r = this.db.prepare('SELECT id, title, size, created_at FROM songs WHERE family_id = ? AND id = ?').get(familyId, id) as { id: string; title: string; size: number; created_at: number } | undefined;
+    return r ? this.songRow(r) : undefined;
+  }
+
+  songTotals(familyId: string): { count: number; bytes: number } {
+    const r = this.db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM songs WHERE family_id = ?').get(familyId) as { count: number; bytes: number };
+    return { count: r.count, bytes: r.bytes };
+  }
+
+  addSong(familyId: string, s: Song): void {
+    this.db.prepare('INSERT INTO songs (id, family_id, title, size, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(s.id, familyId, this.vault.seal(`song:${s.id}`, s.title), s.size, s.createdAt);
+  }
+
+  renameSong(familyId: string, id: string, title: string): boolean {
+    return Number(this.db.prepare('UPDATE songs SET title = ? WHERE family_id = ? AND id = ?').run(this.vault.seal(`song:${id}`, title), familyId, id).changes) > 0;
+  }
+
+  deleteSong(familyId: string, id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM songs WHERE family_id = ? AND id = ?').run(familyId, id).changes) > 0;
+  }
+
+  /** The ids of a family's songs, to remove their files before the family goes. */
+  songIds(familyId: string): string[] {
+    return (this.db.prepare('SELECT id FROM songs WHERE family_id = ?').all(familyId) as { id: string }[]).map((r) => r.id);
   }
 
   // ======================= housekeeping =======================

@@ -8,6 +8,7 @@ import { AlertWatcher, type AlertKind } from '@/lib/alerts';
 import { ALL_SCENES } from '@/baby/scenes';
 import { AgeSetting } from '@/components/age-picker';
 import { LightControl } from '@/components/night-light';
+import { Songs } from '@/components/songs';
 import { START_LIGHT } from '@/lib/light';
 import { toast } from '@/components/toaster';
 import { Badge } from '@/components/ui/badge';
@@ -430,6 +431,7 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 <Label className="mt-2">{t.watch.volume}</Label>
                 <Slider min={0} max={1} step={0.05} value={[st?.volume ?? 0.5]} disabled={!st} onValueChange={(v) => send({ type: 'volume', value: v[0]! })} aria-label={t.watch.volume} />
               </div>}
+              {!basic && !guest && <Songs session={s} playing={st?.song} ready={!!st} onPlay={(id, loop) => send({ type: 'song', id, loop })} />}
             </CardContent>
           </Card>}
 

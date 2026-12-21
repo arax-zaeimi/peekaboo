@@ -41,6 +41,12 @@ export const RemoveDevice = z.object({ deviceId: DeviceId }).strict();
 
 export const Empty = z.object({}).strict();
 
+const SongId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+/** What a parent calls a song: letters of any language, no control or markup characters. */
+export const SongTitle = z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]+$/);
+export const SongRef = z.object({ id: SongId }).strict();
+export const RenameSong = z.object({ id: SongId, title: SongTitle }).strict();
+
 const IceCandidate = z.object({
   candidate: z.string().max(1024),
   sdpMid: z.string().max(64).nullable().optional(),

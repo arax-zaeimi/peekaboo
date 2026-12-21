@@ -6,10 +6,11 @@ import { fingerprint, statements, verify } from '../shared/crypto.js';
 import type { AccountInfo, IceResponse, MeResponse, OpenInviteResponse } from '../shared/protocol.js';
 import { agentLabel } from './auth.js';
 import type { DeviceRow } from './db.js';
-import { DAY_MS, HttpError, parse, type Ctx, type Deps, type Routes } from './http.js';
+import { DAY_MS, HANDLED, HttpError, parse, type Ctx, type Deps, type Routes } from './http.js';
 import { accountRoutes, googleCallback, googleStartHandler } from './routes-account.js';
 import { careRoutes } from './routes-care.js';
 import { shareRoutes } from './routes-share.js';
+import { songRoutes } from './routes-songs.js';
 import * as S from './schemas.js';
 import {
   endDeviceToken, clientIp, extendDeviceCookie, grantDeviceToken, grantsOf, hashToken, isApp, isSameOrigin, newToken, readDeviceToken, securityHeaders, turnCredentials,
@@ -302,7 +303,7 @@ export function createApp(deps: Deps) {
     },
   };
 
-  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps) };
+  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps), ...songRoutes(deps) };
 
   async function readJson(req: IncomingMessage): Promise<unknown> {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON.');
@@ -354,6 +355,7 @@ export function createApp(deps: Deps) {
     const ctx: Ctx = { req, res, ip, body, query: url.searchParams, device };
     if (device) slide(ctx, device);
     const result = await route.handler(ctx);
+    if (result === HANDLED) return;
     // An app client gets the tokens this call granted in the body (a browser got cookies instead).
     const granted = grantsOf(res);
     json(res, 200, granted && result && typeof result === 'object' ? { ...result, ...granted } : result);
