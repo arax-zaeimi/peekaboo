@@ -1,4 +1,5 @@
 // All sounds are synthesized with Web Audio: no audio files to ship or license.
+import { FADE_START, fadeIn } from './fade.js';
 import type { Ambient } from '../../shared/protocol.js';
 
 export class Sounds {
@@ -34,7 +35,7 @@ export class Sounds {
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
-    if (this.song) this.song.volume = this.volume;
+    if (this.song) this.song.volume = this.volume * this.songFade;
   }
 
   /** While a parent talks, the scenes' own sounds wait (the baby should hear the parent). */
@@ -98,12 +99,17 @@ export class Sounds {
   private song: HTMLAudioElement | null = null;
   songId: string | null = null;
   private songLoop = true;
+  /** 0 to 1: how far the gentle start has come (see fade.ts). */
+  private songFade = 1;
+  private stopFade: (() => void) | null = null;
 
   playSong(id: string, loop: boolean): void {
     this.stopSong();
     const a = new Audio(`/api/songs/audio?id=${encodeURIComponent(id)}`);
     a.loop = loop;
-    a.volume = this.volume;
+    this.songFade = FADE_START;
+    a.volume = this.volume * this.songFade;
+    this.stopFade = fadeIn((f) => { this.songFade = f; if (this.song === a) a.volume = this.volume * f; });
     const done = () => { if (this.song === a) { this.song = null; this.songId = null; } };
     a.addEventListener('ended', done);
     a.addEventListener('error', done);
@@ -114,6 +120,8 @@ export class Sounds {
   }
 
   stopSong(): void {
+    this.stopFade?.();
+    this.stopFade = null;
     const a = this.song;
     this.song = null;
     this.songId = null;

@@ -3,6 +3,7 @@
 // every other request) and the page is not involved.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { SERVER_URL } from './config';
+import { FADE_START, fadeIn } from '../../src/client/baby/fade';
 import { authHeaders } from './tokens';
 
 export class PhoneSong {
@@ -10,6 +11,9 @@ export class PhoneSong {
   private loop = true;
   private volume = 0.5;
   private hushed = false;
+  /** How far the gentle start has come: the song begins very quietly (see fade.ts). */
+  private fade = 1;
+  private stopFade: (() => void) | null = null;
   /** The song playing now. */
   id: string | null = null;
 
@@ -23,7 +27,9 @@ export class PhoneSong {
     void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
     const p = createAudioPlayer({ uri: `${SERVER_URL}/api/songs/audio?id=${encodeURIComponent(id)}`, headers: authHeaders() });
     p.loop = loop;
-    p.volume = this.hushed ? 0 : volume;
+    this.fade = FADE_START;
+    p.volume = this.hushed ? 0 : volume * this.fade;
+    this.stopFade = fadeIn((f) => { this.fade = f; if (this.player === p) this.apply(); });
     p.addListener('playbackStatusUpdate', (s) => {
       if (this.player === p && s.didJustFinish && !p.loop) this.stop();
     });
@@ -33,6 +39,8 @@ export class PhoneSong {
   }
 
   stop(): void {
+    this.stopFade?.();
+    this.stopFade = null;
     const p = this.player;
     this.player = null;
     const was = this.id;
@@ -43,12 +51,16 @@ export class PhoneSong {
 
   setVolume(v: number): void {
     this.volume = v;
-    if (this.player && !this.hushed) this.player.volume = v;
+    this.apply();
   }
 
   /** While a parent talks, the song waits, as on the web baby screen. */
   hush(on: boolean): void {
     this.hushed = on;
-    if (this.player) this.player.volume = on ? 0 : this.volume;
+    this.apply();
+  }
+
+  private apply(): void {
+    if (this.player) this.player.volume = this.hushed ? 0 : this.volume * this.fade;
   }
 }
