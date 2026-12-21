@@ -362,6 +362,7 @@ export const en = {
       empty: 'No songs yet. Add MP3 files, and everyone in your family can play them on the baby screen.',
       noMatch: 'No song matches.',
       repeat: 'Repeat',
+      phoneNote: 'Songs can be added and shared now, but they play only on a web baby screen for now.',
       play: (title: string) => `Play ${title}`,
       stop: 'Stop the song',
       nowPlaying: 'Playing on the baby screen',

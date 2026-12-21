@@ -20,8 +20,8 @@ const MB = 1024 * 1024;
 export const titleFromFile = (name: string) => name.replace(/\.mp3$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 80);
 
 /** `playing`: the song on the baby screen now. `ready`: the baby screen is connected. */
-export function Songs({ session, playing, ready, onPlay }: {
-  session: Session; playing: string | null | undefined; ready: boolean; onPlay: (id: string | null, loop: boolean) => void;
+export function Songs({ session, playing, ready, phone, onPlay }: {
+  session: Session; playing: string | null | undefined; ready: boolean; phone?: boolean; onPlay: (id: string | null, loop: boolean) => void;
 }) {
   const t = useT().watch.songs;
   const [lib, setLib] = useState<SongLibrary | null>(null);
@@ -81,6 +81,8 @@ export function Songs({ session, playing, ready, onPlay }: {
         <input ref={pick} type="file" multiple accept=".mp3,audio/mpeg" className="hidden" onChange={(e) => void add(e.target.files)} />
       </div>
 
+      {phone && <p className="text-muted-foreground text-sm">{t.phoneNote}</p>}
+
       {lib && lib.songs.length === 0 && <p className="text-muted-foreground text-sm">{t.empty}</p>}
 
       {lib && lib.songs.length > 0 && <>
@@ -96,7 +98,7 @@ export function Songs({ session, playing, ready, onPlay }: {
             const on = playing === s.id;
             return (
               <li key={s.id} className={`flex items-center gap-2 rounded-xl border p-2 ${on ? 'border-primary bg-primary/10' : 'bg-card'}`}>
-                <Button size="icon" variant={on ? 'default' : 'outline'} disabled={!ready} aria-label={on ? t.stop : t.play(s.title)} onClick={() => onPlay(on ? null : s.id, loop)}>
+                <Button size="icon" variant={on ? 'default' : 'outline'} disabled={!ready || phone} aria-label={on ? t.stop : t.play(s.title)} onClick={() => onPlay(on ? null : s.id, loop)}>
                   {on ? <SquareIcon /> : <PlayIcon />}
                 </Button>
                 <div className="min-w-0 flex-1">
