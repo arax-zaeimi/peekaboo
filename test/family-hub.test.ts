@@ -274,11 +274,43 @@ describe('guest links', () => {
     expect(guestMaySend(['screen', 'talk', 'photo', 'show'], { type: 'camera' })).toBe(false);
     expect(guestMaySend(['screen', 'talk', 'photo', 'show'], { type: 'age' })).toBe(false);
     expect(guestMaySend(['screen'], { type: 'photo' })).toBe(false);
+    expect(guestMaySend(['screen', 'talk'], { type: 'song' })).toBe(false);
+    expect(guestMaySend(['songs'], { type: 'song' })).toBe(true);
+    expect(guestMaySend(['songs'], { type: 'scene' })).toBe(false);
     expect(guestMaySend(['photo'], { type: 'photo' })).toBe(true);
     // A guest who may talk also quiets the baby screen's sounds while talking.
     expect(guestMaySend(['talk'], { type: 'talk' })).toBe(true);
     expect(guestMaySend(['show'], { type: 'talk' })).toBe(true);
     expect(guestMaySend(['screen', 'photo'], { type: 'talk' })).toBe(false);
+  });
+
+  it('lets a guest see, add and play songs only when the link allows songs', async () => {
+    const { parent, familyId } = await newParent();
+    const { dev: baby } = await pair(parent, familyId, 'baby');
+    const file = Buffer.concat([Buffer.from('ID3\u0004\u0000\u0000\u0000\u0000\u0000\u0000'), Buffer.alloc(500, 7)]);
+    const put = (g: Client, title: string) => fetch(`${base}/api/songs/upload?title=${title}`, { method: 'PUT', headers: { origin: base, cookie: g.cookie, 'content-type': 'audio/mpeg' }, body: file });
+    const open = async (allow: string[]) => {
+      const s = await share(parent, familyId, baby, 60, { allow });
+      const g = new Client();
+      await g.req('POST', '/api/guest/open', { lookupId: s.lookupId });
+      return g;
+    };
+
+    const no = await open(['screen']);
+    expect((await no.req('GET', '/api/songs')).status).toBe(403);
+    expect((await put(no, 'Nope')).status).toBe(403);
+
+    const yes = await open(['songs']);
+    expect((await yes.req('GET', '/api/songs')).status).toBe(200);
+    const up = await put(yes, 'Hello');
+    expect(up.status).toBe(200);
+    const { song } = await up.json() as { song: { id: string } };
+    expect((await fetch(`${base}/api/songs/audio?id=${song.id}`, { headers: { cookie: yes.cookie } })).status).toBe(200);
+    expect((await fetch(`${base}/api/songs/audio?id=${song.id}`, { headers: { cookie: no.cookie } })).status).toBe(403);
+    // A guest can add and play, but not remove or rename.
+    expect((await yes.req('POST', '/api/songs/delete', { id: song.id })).status).toBe(403);
+    expect((await yes.req('POST', '/api/songs/rename', { id: song.id, title: 'x' })).status).toBe(403);
+    expect((await parent.req('GET', '/api/songs')).data.songs).toHaveLength(1);
   });
 
   it('lets a guest watch one baby screen, and nothing else', async () => {

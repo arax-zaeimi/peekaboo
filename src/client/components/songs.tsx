@@ -20,8 +20,8 @@ const MB = 1024 * 1024;
 export const titleFromFile = (name: string) => name.replace(/\.mp3$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 80);
 
 /** `playing`: the song on the baby screen now. `ready`: the baby screen is connected. */
-export function Songs({ session, playing, ready, phone, onPlay }: {
-  session: Session; playing: string | null | undefined; ready: boolean; phone?: boolean; onPlay: (id: string | null, loop: boolean) => void;
+export function Songs({ session, playing, ready, phone, readOnly, onPlay }: {
+  session: Session; playing: string | null | undefined; ready: boolean; phone?: boolean; readOnly?: boolean; onPlay: (id: string | null, loop: boolean) => void;
 }) {
   const t = useT().watch.songs;
   const [lib, setLib] = useState<SongLibrary | null>(null);
@@ -105,7 +105,7 @@ export function Songs({ session, playing, ready, phone, onPlay }: {
                   <p className="truncate font-semibold">{s.title}</p>
                   <p className="text-muted-foreground text-xs">{on ? t.nowPlaying : t.size(digits((s.size / MB).toFixed(1)))}</p>
                 </div>
-                <Button size="icon" variant="ghost" aria-label={t.remove(s.title)} onClick={() => setRemoving({ id: s.id, title: s.title })}><Trash2Icon /></Button>
+                {!readOnly && <Button size="icon" variant="ghost" aria-label={t.remove(s.title)} onClick={() => setRemoving({ id: s.id, title: s.title })}><Trash2Icon /></Button>}
               </li>
             );
           })}
