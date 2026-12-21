@@ -545,6 +545,8 @@ export const fa: Messages = {
       'Something went wrong. Please try again.': 'مشکلی پیش آمد. لطفاً دوباره امتحان کنید.',
       'Something went wrong on our side. Please try again.': 'مشکلی از طرف ما پیش آمد. لطفاً دوباره امتحان کنید.',
       'Please try again.': 'لطفاً دوباره امتحان کنید.',
+      'This account is turned off. Please contact whoever looks after this Peekaboo.': 'این حساب غیرفعال شده است. با کسی که این پیکابو را اداره می‌کند تماس بگیرید.',
+      'Smart insights are paused for now. Please try again later.': 'بینش‌های هوشمند فعلاً متوقف شده است. کمی بعد دوباره امتحان کنید.',
       'Please give the song a name.': 'برای آهنگ یک نام بنویسید.',
       'Please choose an MP3 file.': 'یک فایل MP3 انتخاب کنید.',
       'That song is too big. The most is 15 MB.': 'حجم این آهنگ زیاد است. حداکثر ۱۵ مگابایت.',

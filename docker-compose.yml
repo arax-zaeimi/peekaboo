@@ -25,6 +25,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       AI_PER_DAY: ${AI_PER_DAY:-30}
+      # Optional: who may open /admin (comma-separated emails; each also needs two-step sign-in or Google).
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       # Optional: the private bucket for the family song library (made by infra/songs). Without it, songs stay on the data volume.
       SONGS_BUCKET: ${SONGS_BUCKET:-}
       SONGS_REGION: ${SONGS_REGION:-}

@@ -49,6 +49,8 @@ export interface AccountInfo {
   hasPassword: boolean;
   google: boolean;
   twoStep: boolean;
+  /** May open the admin page. */
+  admin?: boolean;
 }
 
 export type SessionDays = 1 | 7 | 30 | 90;
@@ -69,6 +71,32 @@ export interface Song { id: string; title: string; size: number; createdAt: numb
 
 /** What the song library holds, with the family's limits. */
 export interface SongLibrary { songs: Song[]; usedBytes: number; maxBytes: number; maxSongs: number; maxSongBytes: number }
+
+// ---------- admin page ----------
+export interface AuditRow { id: number; at: number; event: string; detail: string | null; email: string | null }
+export interface AdminAccount { id: string; email: string; name: string; createdAt: number; disabled: boolean; twoStep: boolean; google: boolean; devices: number; lastSeen: number | null }
+export interface AdminSession { id: string; role: Role; agent: string | null; createdAt: number; lastSeen: number | null; expiresAt: number | null; approved: boolean; family: string; email: string | null }
+export interface AdminCounts { accounts: number; disabled: number; newThisWeek: number; families: number; parentDevices: number; babyScreens: number; guests: number; activeToday: number; songs: number; songBytes: number }
+export interface AiTotals { calls: number; input: number; output: number }
+/** `budgetUsd` 0 means no limit. Prices are US dollars per million tokens, set by the operator. */
+export interface AiSettings { enabled: boolean; budgetUsd: number; inPerMillion: number; outPerMillion: number }
+export interface AdminOverview {
+  counts: AdminCounts;
+  online: number;
+  ai: { paused: boolean; why: 'off' | 'budget' | null; calls: number; spentUsd: number; budgetUsd: number; configured: boolean };
+}
+export interface AdminAiInfo {
+  settings: AiSettings;
+  paused: boolean;
+  why: 'off' | 'budget' | null;
+  configured: boolean;
+  provider: 'anthropic' | 'openai' | null;
+  model: string | null;
+  perDay: number;
+  month: AiTotals & { costUsd: number };
+  days: (AiTotals & { day: string; costUsd: number })[];
+  kinds: (AiTotals & { kind: string; costUsd: number })[];
+}
 
 /** What this server offers, for the sign-in and settings screens. */
 export interface ServerFeatures { google: boolean; ai: boolean; aiProvider: 'anthropic' | 'openai' | null }

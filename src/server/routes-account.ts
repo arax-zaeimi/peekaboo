@@ -23,6 +23,7 @@ const WEAK: Record<string, string> = {
   email: 'Your password should not contain your email.',
 };
 const BAD_LOGIN = 'The email or password is not right.';
+const OFF = 'This account is turned off. Please contact whoever looks after this Peekaboo.';
 const LOCKED = 'Too many tries. Please wait a few minutes and try again.';
 
 /** Two-step set-ups waiting for their first code. */
@@ -75,6 +76,7 @@ export function accountRoutes(d: Deps): Routes {
         const ok = store.createAccount({ id, email: b.email, name: b.name, passwordHash: await hashPassword(b.password), googleSub: null, recoveryHash: hashRecoveryCode(recoveryCode) });
         if (!ok) throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
         grantTicket(ctx.req, ctx.res, cfg, tickets.issue(id, false));
+        store.log('sign-up', id);
         return { recoveryCode };
       },
     },
@@ -87,7 +89,8 @@ export function accountRoutes(d: Deps): Routes {
         const a = store.accountByEmail(b.email);
         if (!a || !a.password_hash) { await fakePasswordCheck(b.password); throw new HttpError(401, BAD_LOGIN); }
         if (a.locked_until && a.locked_until > Date.now()) throw new HttpError(429, LOCKED);
-        if (!(await checkPassword(b.password, a.password_hash))) { store.recordFailure(a.id); throw new HttpError(401, BAD_LOGIN); }
+        if (!(await checkPassword(b.password, a.password_hash))) { store.recordFailure(a.id); store.log('sign-in-failed', a.id, 'wrong password'); throw new HttpError(401, BAD_LOGIN); }
+        if (a.disabled) throw new HttpError(403, OFF);
         store.clearFailures(a.id);
         grantTicket(ctx.req, ctx.res, cfg, tickets.issue(a.id, !!a.totp));
         return { twoStep: !!a.totp };
@@ -131,6 +134,7 @@ export function accountRoutes(d: Deps): Routes {
         store.updateAccount(a.id, { password_hash: await hashPassword(b.password), totp: null, google_sub: null, recovery_hash: hashRecoveryCode(recoveryCode) });
         store.clearFailures(a.id);
         signOutAccount(a.id);
+        store.log('recovery-code-used', a.id);
         grantTicket(ctx.req, ctx.res, cfg, tickets.issue(a.id, false));
         return { recoveryCode };
       },
@@ -155,6 +159,7 @@ export function accountRoutes(d: Deps): Routes {
         const t = tickets.get(token);
         const a = t ? store.account(t.accountId) : undefined;
         if (!t || !a || !token) throw new HttpError(401, 'Your sign-in has expired. Please sign in again.');
+        if (a.disabled) throw new HttpError(403, OFF);
         if (t.needsTwoStep) throw new HttpError(401, 'Enter the code from your two-step app.');
         const id = await fingerprint(b.pub);
         const agent = agentLabel(ctx.req.headers['user-agent']);
@@ -188,6 +193,7 @@ export function accountRoutes(d: Deps): Routes {
         }
         tickets.spend(token);
         endTicket(ctx.req, ctx.res, cfg);
+        store.log('sign-in', a.id, fresh ? 'new device' : 'known device');
         if (fresh) hub.notifyFamily(familyId, { t: 'new-sign-in', deviceId: id });
         hub.notifyFamily(familyId, { t: 'devices-changed' });
         return { familyId, newDevice: fresh };
@@ -324,6 +330,7 @@ export function accountRoutes(d: Deps): Routes {
         const familyId = ctx.device!.family_id;
         for (const id of store.accountDevices(a.id)) { store.removeDevice(id); hub.disconnectDevice(id); }
         tickets.revokeAccount(a.id);
+        store.log('account-deleted', null);
         store.deleteAccount(a.id);
         // With no parent left, nobody could look after the family's records: erase them.
         const parentsLeft = store.familyDevices(familyId).some((x) => x.role === 'parent' && x.approved);

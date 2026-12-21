@@ -3,6 +3,7 @@
 import { randomId } from '../shared/crypto.js';
 import { dayKey, isPet, isTimed, type Entry, type EntryData } from '../shared/care.js';
 import { isBabyOnlyType, isPetType, type Plan } from '../shared/pets.js';
+import { aiStatus } from './admin.js';
 import { AiError, babySummary, petSummary } from './ai.js';
 import { HttpError, parse, DAY_MS, type Ctx, type Deps, type Routes } from './http.js';
 import * as S from './schemas.js';
@@ -48,6 +49,7 @@ export function careRoutes(d: Deps): Routes {
   const aiReady = (ctx: Ctx) => {
     if (!store.settings(fam(ctx)).ai) throw new HttpError(403, 'Turn on smart insights in Settings first.');
     if (!ai.available) throw new HttpError(503, 'Smart insights are not set up on this server yet.');
+    if (aiStatus(store).paused) throw new HttpError(503, 'Smart insights are paused for now. Please try again later.');
     if (!limits.ai.take(ctx.device!.id)) throw new HttpError(429, 'Too many requests. Please slow down.');
   };
 
@@ -328,7 +330,7 @@ export function careRoutes(d: Deps): Routes {
         const saved = store.insight(babyOf(ctx, b.babyId).id);
         if (saved && saved.day === dayKey(Date.now()) && saved.insight.lang === b.lang && !b.refresh) return { insight: saved.insight };
         credit(ctx);
-        const insight = await aiCall(() => ai.insight(summaryFor(ctx, b.babyId), b.lang));
+        const insight = await aiCall(() => ai.insight(summaryFor(ctx, b.babyId), b.lang, fam(ctx)));
         insight.lang = b.lang;
         store.saveInsight(b.babyId, dayKey(Date.now()), insight);
         return { insight };
@@ -342,7 +344,7 @@ export function careRoutes(d: Deps): Routes {
         aiReady(ctx);
         babyOf(ctx, b.babyId);
         credit(ctx);
-        return aiCall(() => ai.ask(summaryFor(ctx, b.babyId), b.question, b.lang));
+        return aiCall(() => ai.ask(summaryFor(ctx, b.babyId), b.question, b.lang, fam(ctx)));
       },
     },
   };

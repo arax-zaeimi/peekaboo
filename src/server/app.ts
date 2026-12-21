@@ -4,10 +4,12 @@ import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fingerprint, statements, verify } from '../shared/crypto.js';
 import type { AccountInfo, IceResponse, MeResponse, OpenInviteResponse } from '../shared/protocol.js';
+import { isAdmin } from './admin.js';
 import { agentLabel } from './auth.js';
 import type { DeviceRow } from './db.js';
 import { DAY_MS, HANDLED, HttpError, parse, type Ctx, type Deps, type Routes } from './http.js';
 import { accountRoutes, googleCallback, googleStartHandler } from './routes-account.js';
+import { adminRoutes } from './routes-admin.js';
 import { careRoutes } from './routes-care.js';
 import { shareRoutes } from './routes-share.js';
 import { songRoutes } from './routes-songs.js';
@@ -28,11 +30,11 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths that are views of the single-page app. */
-const APP_PATHS = new Set(['/', '/pair', '/join', '/guest', '/car', '/index.html']);
+const APP_PATHS = new Set(['/', '/pair', '/join', '/guest', '/car', '/admin', '/index.html']);
 
 export function accountInfo(d: Deps, accountId: string | null): AccountInfo | null {
   const a = accountId ? d.store.account(accountId) : undefined;
-  return a ? { id: a.id, email: a.email, name: a.name, hasPassword: !!a.password_hash, google: !!a.google_sub, twoStep: !!a.totp } : null;
+  return a ? { id: a.id, email: a.email, name: a.name, hasPassword: !!a.password_hash, google: !!a.google_sub, twoStep: !!a.totp, admin: isAdmin(d.cfg, a) } : null;
 }
 
 /** The parent's sign-in end date under the family's rule. */
@@ -303,7 +305,7 @@ export function createApp(deps: Deps) {
     },
   };
 
-  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps), ...songRoutes(deps) };
+  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps), ...songRoutes(deps), ...adminRoutes(deps) };
 
   async function readJson(req: IncomingMessage): Promise<unknown> {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON.');
@@ -349,7 +351,8 @@ export function createApp(deps: Deps) {
       if (!device) throw new HttpError(401, 'This device is not set up.');
       const guest = device.role === 'guest';
       if (route.auth !== 'viewer' && guest) throw new HttpError(403, 'Guests can only watch.');
-      if (route.auth === 'parent' && (device.role !== 'parent' || device.approved !== 1)) throw new HttpError(403, 'Only a parent can do that.');
+      if ((route.auth === 'parent' || route.auth === 'admin') && (device.role !== 'parent' || device.approved !== 1)) throw new HttpError(403, 'Only a parent can do that.');
+      if (route.auth === 'admin' && !isAdmin(cfg, device.account_id ? store.account(device.account_id) : undefined)) throw new HttpError(403, 'Not allowed.');
       if (route.auth === 'device' && device.approved !== 1) throw new HttpError(403, 'This device is waiting for approval.');
     }
     const ctx: Ctx = { req, res, ip, body, query: url.searchParams, device };

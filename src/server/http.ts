@@ -29,11 +29,13 @@ export interface Ctx {
  * - pending: a family device (not a guest), even one waiting for approval
  * - device: an approved family device (parent or baby screen), never a guest
  * - parent: an approved parent device
+ * - admin: an approved parent device whose account may run this server (see routes-admin.ts)
  */
+export type Auth = 'none' | 'viewer' | 'pending' | 'device' | 'parent' | 'admin';
+
 /** A handler that wrote the response itself (a download) returns this, so the server adds no JSON. */
 export const HANDLED = Symbol('handled');
 
-export type Auth = 'none' | 'viewer' | 'pending' | 'device' | 'parent';
 export interface Route { auth: Auth; handler: (ctx: Ctx) => Promise<unknown> | unknown }
 export type Routes = Record<string, Route>;
 

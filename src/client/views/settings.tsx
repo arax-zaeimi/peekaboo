@@ -2,7 +2,7 @@
 // babies, smart insights, language, data and privacy.
 import {
   BabyIcon, ChevronRightIcon, DownloadIcon, KeyRoundIcon, LanguagesIcon, LaptopIcon, LogOutIcon, PencilIcon, PlusIcon,
-  ShieldCheckIcon, SmartphoneIcon, SparklesIcon, TabletIcon, Trash2Icon, UserIcon, UserPlusIcon, UsersIcon,
+  ServerCogIcon, ShieldCheckIcon, SmartphoneIcon, SparklesIcon, TabletIcon, Trash2Icon, UserIcon, UserPlusIcon, UsersIcon,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ageOf, isPet, type Baby } from '../../shared/care';
@@ -57,6 +57,8 @@ function SettingsHome({ s }: { s: Session }) {
     { href: '#settings/babies', icon: <BabyIcon />, title: t.hub.settings.babies },
     { href: '#settings/smart', icon: <SparklesIcon />, title: t.hub.settings.smart, sub: s.me.settings?.ai ? t.hub.settings.smartOn : undefined },
     { href: '#settings/data', icon: <DownloadIcon />, title: t.hub.settings.data },
+    // For the person who runs this server only (the admin page is in English).
+    ...(a?.admin ? [{ href: '/admin', icon: <ServerCogIcon />, title: 'Admin', sub: 'Accounts, sessions, logs, AI cost' }] : []),
   ];
   return (
     <div className="grid gap-6">
