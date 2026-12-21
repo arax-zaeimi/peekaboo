@@ -43,6 +43,8 @@ export interface Config {
    * else to the data folder (development, tests).
    */
   songs: { bucket: string | null; region: string; accessKeyId: string; secretAccessKey: string; maxBytes: number; familyBytes: number; maxCount: number };
+  /** Emails of the people who may open the admin page (they also need two-step sign-in or Google on their account). */
+  adminEmails: string[];
   /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute, sign-in attempts per 10 minutes. */
   limits: { family: number; invite: number; api: number; auth: number };
 }
@@ -99,6 +101,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       openaiModel: env.OPENAI_MODEL || 'gpt-5',
       perDay: Number(env.AI_PER_DAY ?? 30),
     },
+    adminEmails: list(env.ADMIN_EMAILS).map((e) => e.toLowerCase()),
     songs: {
       bucket: env.SONGS_BUCKET?.trim() || null,
       region: env.SONGS_REGION?.trim() || 'ca-central-1',

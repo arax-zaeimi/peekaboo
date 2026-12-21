@@ -3,7 +3,7 @@ import type { Plan, PlanData } from '../../shared/pets.js';
 import { platform } from './platform.js';
 import type {
   AccountInfo, FamilySettings, GuestOpenResponse, GuestPermission, IceResponse, MeResponse, OpenInviteResponse, PendingClaim, Role, RosterEntry,
-  ServerFeatures, ShareInfo, Song, SongLibrary,
+  ServerFeatures, ShareInfo, Song, SongLibrary, AdminAccount, AdminAiInfo, AdminOverview, AdminSession, AiSettings, AuditRow,
 } from '../../shared/protocol.js';
 
 export class ApiError extends Error {
@@ -122,6 +122,18 @@ export const api = {
     if (!r.ok || !data.song) throw new ApiError(r.status, data.error ?? 'Something went wrong. Please try again.');
     return data.song;
   },
+
+  // ---------- admin ----------
+  adminMe: () => call<{ admin: boolean; listed: boolean; needsProtection: boolean }>('GET', '/api/admin/me'),
+  adminOverview: () => call<AdminOverview>('GET', '/api/admin/overview'),
+  adminAccounts: (query: string) => call<{ accounts: AdminAccount[]; you: string | null }>('GET', '/api/admin/accounts' + q({ q: query })),
+  adminBlock: (id: string, blocked: boolean) => call('POST', '/api/admin/accounts/block', { id, blocked }),
+  adminSignOut: (id: string) => call('POST', '/api/admin/accounts/sign-out', { id }),
+  adminSessions: () => call<{ sessions: AdminSession[]; online: number; current: string }>('GET', '/api/admin/sessions'),
+  adminEndSession: (deviceId: string) => call('POST', '/api/admin/sessions/end', { deviceId }),
+  adminLogs: (before?: number, event?: string) => call<{ logs: AuditRow[]; events: string[] }>('GET', '/api/admin/logs' + q({ before, event: event || undefined })),
+  adminAi: () => call<AdminAiInfo>('GET', '/api/admin/ai'),
+  adminSaveAi: (s: AiSettings) => call('POST', '/api/admin/ai/settings', s),
 
   // ---------- smart insights ----------
   insight: (baby: string) => call<{ insight: Insight | null; fresh: boolean }>('GET', '/api/insights' + q({ baby })),

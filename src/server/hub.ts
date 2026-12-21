@@ -102,6 +102,11 @@ export class Hub {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   }
 
+  /** Devices connected right now, in all families. */
+  onlineCount(): number {
+    return new Set([...this.conns].map((c) => c.deviceId)).size;
+  }
+
   online(familyId: string): string[] {
     return [...new Set([...this.conns].filter((c) => c.familyId === familyId).map((c) => c.deviceId))];
   }

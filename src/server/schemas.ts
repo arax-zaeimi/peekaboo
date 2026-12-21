@@ -44,6 +44,17 @@ export const Empty = z.object({}).strict();
 const SongId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 /** What a parent calls a song: letters of any language, no control or markup characters. */
 export const SongTitle = z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]+$/);
+const AccountId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+export const AdminAccountRef = z.object({ id: AccountId }).strict();
+export const AdminBlock = z.object({ id: AccountId, blocked: z.boolean() }).strict();
+export const AdminDevice = z.object({ deviceId: DeviceId }).strict();
+/** budgetUsd 0 means no limit; prices are dollars per million tokens. */
+export const AdminAi = z.object({
+  enabled: z.boolean(),
+  budgetUsd: z.number().min(0).max(100_000),
+  inPerMillion: z.number().min(0).max(1000),
+  outPerMillion: z.number().min(0).max(1000),
+}).strict();
 export const SongRef = z.object({ id: SongId }).strict();
 export const RenameSong = z.object({ id: SongId, title: SongTitle }).strict();
 

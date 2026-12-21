@@ -15,6 +15,7 @@ import { ParentApp } from './views/shell';
 import { BabySetup } from './views/welcome';
 
 const GuestApp = lazy(() => import('./views/guest').then((m) => ({ default: m.GuestApp })));
+const AdminApp = lazy(() => import('./views/admin').then((m) => ({ default: m.AdminApp })));
 const CarMode = lazy(() => import('./views/car').then((m) => ({ default: m.CarMode })));
 
 type Boot =
@@ -22,6 +23,7 @@ type Boot =
   | { k: 'loading' }
   | { k: 'guest'; d: string }
   | { k: 'car'; code?: string }
+  | { k: 'admin' }
   | { k: 'auth'; initial: AuthStep; notice?: string; features: ServerFeatures }
   | { k: 'baby-setup'; features: ServerFeatures }
   | { k: 'connect'; code?: string; me: MeResponse | null; session?: Session; back?: () => void }
@@ -41,6 +43,8 @@ async function start(): Promise<Boot> {
   // It stays in the address bar, so reloading or "Open in browser" from a chat app still works;
   // the link is already in the guest's messages, and it ends at its time or when revoked.
   if (location.pathname === '/guest') return { k: 'guest', d: location.hash.slice(1) };
+  // The operator's admin page signs in like the app does: the server decides who may use it.
+  if (location.pathname === '/admin') return { k: 'admin' };
   // Car mode needs no account and no server, so it starts before anything is asked of the server.
   if (location.pathname === '/car') return { k: 'car', code: location.hash.slice(1) || undefined };
   // Invite links carry the code in the #fragment too.
@@ -109,7 +113,7 @@ async function start(): Promise<Boot> {
 export function App() {
   const t = useT();
   // A new device asks for its language first (an invite link's code waits in the address until then).
-  const [state, setState] = useState<Boot>(() => (needsLanguage() && location.pathname !== '/guest' ? { k: 'language' } : { k: 'loading' }));
+  const [state, setState] = useState<Boot>(() => (needsLanguage() && location.pathname !== '/guest' && location.pathname !== '/admin' ? { k: 'language' } : { k: 'loading' }));
   const boot = () => { setState({ k: 'loading' }); void start().then(setState); };
   useEffect(() => { if (state.k === 'loading') boot(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -117,6 +121,7 @@ export function App() {
     case 'language': return <LanguagePicker onDone={boot} />;
     case 'loading': return <main className="boot"><div className="boot-spinner" aria-hidden /><p className="sr-only">{t.common.loading}</p></main>;
     case 'guest': return <Suspense fallback={<main className="boot"><div className="boot-spinner" aria-hidden /></main>}><GuestApp d={state.d} /></Suspense>;
+    case 'admin': return <Suspense fallback={<main className="boot"><div className="boot-spinner" aria-hidden /></main>}><AdminApp /></Suspense>;
     case 'car': return <Suspense fallback={<main className="boot"><div className="boot-spinner" aria-hidden /></main>}><CarMode code={state.code} /></Suspense>;
     case 'auth':
       return (

@@ -40,6 +40,12 @@ Parents sign in with an email and password, or with Google. A baby screen never 
 - **Accepted trade-off:** sign-up says when an email already has an account, so someone could test whether an email is registered. Hiding this would need email confirmation for every new parent; the rate limits make bulk checking slow.
 - **Device labels** are coarse ("Chrome on Android"); the full browser string is not stored.
 
+## Admin page
+
+The operator opens `/admin`. The server lets an account in only when its email is in `ADMIN_EMAILS`, the account is not turned off, and it has two-step sign-in or a linked Google account (so signing up first with the operator's address does not give the page away), and the request comes from an approved parent device. Everything else gets 403.
+
+What it can do: list accounts and devices, turn an account off (it is signed out everywhere and cannot sign in: sign-in is refused after the password check and again when a device token is issued), end a parent's or a guest's sign-in, read the security log, and set the AI budget. What it cannot: read baby or pet records, songs, photos or insights (they stay sealed with the data key), or see device names (a device may be named after a child). An admin account cannot be turned off from the page, and you cannot turn off your own. Admin actions are written to the log.
+
 ## Pairing (adding a device)
 
 A family starts with its baby screen: the first device creates the family and is trusted by itself. Everything after that is pairing.
@@ -142,6 +148,8 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 | Guest links: lookup id, label, MAC'd roster, end time | Shared live views (removed when they end) |
 | Baby profiles and log entries, **encrypted** (type and times in the clear for sorting) | The family's baby log |
 | Family settings, last smart insight per baby, daily AI request count | Settings and limits |
+| Security log (sign-up, sign-in, failed sign-in, recovery code used, admin actions): time, event, account id, a few plain words; no IP addresses; deleted after 90 days | The admin page's log |
+| Per smart-insight call: time, family id, kind, model, token counts; deleted after 400 days | The admin page's AI cost and budget |
 | Songs a parent uploads: the MP3 file (private S3 bucket, encrypted by S3, or the data volume), its title **encrypted**, size and time | The family's song library |
 
 No video, live audio or photos, and no IP addresses (rate limits are kept in memory only). The only audio the server keeps is the songs a parent chose to upload. A song is served only to an approved parent or baby-screen device of the same family, through the server (the bucket has no public access and no link is ever given out), and it is deleted with the song or the family.

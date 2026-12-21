@@ -9,7 +9,7 @@ import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
 import type { Plan, PlanData } from '../shared/pets.js';
 import type {
-  DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo, Song,
+  DeviceInfo, FamilySettings, GuestPermission, OpenInviteResponse, PendingClaim, Role, RosterEntry, ShareInfo, Song, AdminAccount, AdminCounts, AdminSession, AiSettings, AiTotals, AuditRow,
 } from '../shared/protocol.js';
 import type { Vault } from './vault.js';
 
@@ -40,6 +40,8 @@ export interface InviteRow {
 
 export interface AccountRow {
   id: string;
+  /** 1 when the operator turned this account off. */
+  disabled: number;
   email: string;
   name: string;
   password_hash: string | null;
@@ -66,6 +68,9 @@ export interface ShareRow {
   /** JSON list of GuestPermission. */
   allow: string;
 }
+
+/** Only a guess until the operator enters the provider's real prices on the admin page. */
+export const DEFAULT_AI_PRICE = { inPerMillion: 5, outPerMillion: 25 };
 
 const DEFAULT_SETTINGS: FamilySettings = { sessionDays: 30, guestMinutes: 60, ai: false };
 
@@ -272,6 +277,35 @@ export class Store {
           CREATE INDEX songs_family ON songs(family_id);
         `);
         this.db.exec('PRAGMA user_version = 6');
+      });
+    }
+    if (version < 7) {
+      // Version 7: what the operator's admin page needs. A way to turn an account off, a short log of
+      // security events (no IP addresses, no family content), every AI call's token counts, and settings.
+      this.tx(() => {
+        this.db.exec(`
+          ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+          CREATE TABLE audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at INTEGER NOT NULL,
+            event TEXT NOT NULL,
+            account_id TEXT,
+            detail TEXT
+          );
+          CREATE INDEX audit_at ON audit(at);
+          CREATE TABLE ai_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at INTEGER NOT NULL,
+            family_id TEXT,
+            kind TEXT NOT NULL,
+            model TEXT NOT NULL,
+            input_tokens INTEGER NOT NULL,
+            output_tokens INTEGER NOT NULL
+          );
+          CREATE INDEX ai_calls_at ON ai_calls(at);
+          CREATE TABLE admin_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        `);
+        this.db.exec('PRAGMA user_version = 7');
       });
     }
   }
@@ -815,6 +849,110 @@ export class Store {
     return (this.db.prepare('SELECT id FROM songs WHERE family_id = ?').all(familyId) as { id: string }[]).map((r) => r.id);
   }
 
+  // ======================= admin =======================
+  /** Records a security event. `detail` is short plain text and never holds personal data. */
+  log(event: string, accountId: string | null = null, detail: string | null = null): void {
+    this.db.prepare('INSERT INTO audit (at, event, account_id, detail) VALUES (?, ?, ?, ?)').run(Date.now(), event, accountId, detail);
+  }
+
+  auditLog(o: { limit: number; before?: number; event?: string }): AuditRow[] {
+    const rows = this.db.prepare(`
+      SELECT l.id, l.at, l.event, l.detail, a.email FROM audit l LEFT JOIN accounts a ON a.id = l.account_id
+      WHERE (? IS NULL OR l.id < ?) AND (? IS NULL OR l.event = ?) ORDER BY l.id DESC LIMIT ?`)
+      .all(o.before ?? null, o.before ?? null, o.event ?? null, o.event ?? null, o.limit) as { id: number; at: number; event: string; detail: string | null; email: string | null }[];
+    return rows.map((r) => ({ id: r.id, at: r.at, event: r.event, detail: r.detail, email: r.email }));
+  }
+
+  auditEvents(): string[] {
+    return (this.db.prepare('SELECT DISTINCT event FROM audit ORDER BY event').all() as { event: string }[]).map((r) => r.event);
+  }
+
+  adminAccounts(q: string, limit: number): AdminAccount[] {
+    const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+    const rows = this.db.prepare(`
+      SELECT a.id, a.email, a.name, a.created_at, a.disabled, a.totp IS NOT NULL AS two_step, a.google_sub IS NOT NULL AS google,
+             (SELECT COUNT(*) FROM devices d WHERE d.account_id = a.id AND d.expires_at > ?) AS devices,
+             (SELECT MAX(last_seen) FROM devices d WHERE d.account_id = a.id) AS last_seen
+      FROM accounts a WHERE a.email LIKE ? ESCAPE '\\' OR a.name LIKE ? ESCAPE '\\' ORDER BY a.created_at DESC LIMIT ?`)
+      .all(Date.now(), like, like, limit) as { id: string; email: string; name: string; created_at: number; disabled: number; two_step: number; google: number; devices: number; last_seen: number | null }[];
+    return rows.map((r) => ({ id: r.id, email: r.email, name: r.name, createdAt: r.created_at, disabled: r.disabled === 1, twoStep: r.two_step === 1, google: r.google === 1, devices: r.devices, lastSeen: r.last_seen }));
+  }
+
+  setAccountDisabled(id: string, disabled: boolean): boolean {
+    return Number(this.db.prepare('UPDATE accounts SET disabled = ? WHERE id = ?').run(disabled ? 1 : 0, id).changes) > 0;
+  }
+
+  /** Every device, newest activity first. Names are left out: a device may be named after a child. */
+  adminSessions(limit: number): AdminSession[] {
+    const rows = this.db.prepare(`
+      SELECT d.id, d.role, d.agent, d.created_at, d.last_seen, d.expires_at, d.approved, d.family_id, a.email
+      FROM devices d LEFT JOIN accounts a ON a.id = d.account_id
+      ORDER BY COALESCE(d.last_seen, d.created_at) DESC LIMIT ?`)
+      .all(limit) as { id: string; role: Role; agent: string | null; created_at: number; last_seen: number | null; expires_at: number | null; approved: number; family_id: string; email: string | null }[];
+    return rows.map((r) => ({ id: r.id, role: r.role, agent: r.agent, createdAt: r.created_at, lastSeen: r.last_seen, expiresAt: r.expires_at, approved: r.approved === 1, family: r.family_id.slice(0, 6), email: r.email }));
+  }
+
+  adminCounts(): AdminCounts {
+    const n = (sql: string, ...a: number[]) => (this.db.prepare(sql).get(...a) as { n: number }).n;
+    const day = Date.now() - 86_400_000;
+    return {
+      accounts: n('SELECT COUNT(*) AS n FROM accounts'),
+      disabled: n('SELECT COUNT(*) AS n FROM accounts WHERE disabled = 1'),
+      newThisWeek: n('SELECT COUNT(*) AS n FROM accounts WHERE created_at > ?', Date.now() - 7 * 86_400_000),
+      families: n('SELECT COUNT(*) AS n FROM families'),
+      parentDevices: n("SELECT COUNT(*) AS n FROM devices WHERE role = 'parent' AND approved = 1 AND expires_at > ?", Date.now()),
+      babyScreens: n("SELECT COUNT(*) AS n FROM devices WHERE role = 'baby'"),
+      guests: n("SELECT COUNT(*) AS n FROM devices WHERE role = 'guest' AND expires_at > ?", Date.now()),
+      activeToday: n('SELECT COUNT(*) AS n FROM devices WHERE last_seen > ?', day),
+      songs: n('SELECT COUNT(*) AS n FROM songs'),
+      songBytes: n('SELECT COALESCE(SUM(size), 0) AS n FROM songs'),
+    };
+  }
+
+  // AI usage and the budget
+  addAiCall(c: { familyId: string | null; kind: string; model: string; input: number; output: number }): void {
+    this.db.prepare('INSERT INTO ai_calls (at, family_id, kind, model, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(Date.now(), c.familyId, c.kind, c.model, c.input, c.output);
+  }
+
+  aiTotals(since: number): AiTotals {
+    const r = this.db.prepare('SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS input, COALESCE(SUM(output_tokens), 0) AS output FROM ai_calls WHERE at >= ?').get(since) as unknown as AiTotals;
+    return { calls: r.calls, input: r.input, output: r.output };
+  }
+
+  aiByDay(since: number): (AiTotals & { day: string })[] {
+    return this.db.prepare(`
+      SELECT strftime('%Y-%m-%d', at / 1000, 'unixepoch') AS day, COUNT(*) AS calls, SUM(input_tokens) AS input, SUM(output_tokens) AS output
+      FROM ai_calls WHERE at >= ? GROUP BY day ORDER BY day`).all(since) as unknown as (AiTotals & { day: string })[];
+  }
+
+  aiByKind(since: number): (AiTotals & { kind: string })[] {
+    return this.db.prepare(`
+      SELECT kind, COUNT(*) AS calls, SUM(input_tokens) AS input, SUM(output_tokens) AS output
+      FROM ai_calls WHERE at >= ? GROUP BY kind ORDER BY calls DESC`).all(since) as unknown as (AiTotals & { kind: string })[];
+  }
+
+  aiSettings(): AiSettings {
+    const rows = this.db.prepare("SELECT key, value FROM admin_settings WHERE key LIKE 'ai.%'").all() as { key: string; value: string }[];
+    const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return {
+      enabled: v['ai.enabled'] !== '0',
+      budgetUsd: Number(v['ai.budgetUsd'] ?? 0),
+      inPerMillion: Number(v['ai.inPerMillion'] ?? DEFAULT_AI_PRICE.inPerMillion),
+      outPerMillion: Number(v['ai.outPerMillion'] ?? DEFAULT_AI_PRICE.outPerMillion),
+    };
+  }
+
+  saveAiSettings(s: AiSettings): void {
+    const put = this.db.prepare('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    this.tx(() => {
+      put.run('ai.enabled', s.enabled ? '1' : '0');
+      put.run('ai.budgetUsd', String(s.budgetUsd));
+      put.run('ai.inPerMillion', String(s.inPerMillion));
+      put.run('ai.outPerMillion', String(s.outPerMillion));
+    });
+  }
+
   // ======================= housekeeping =======================
   purgeExpired(): void {
     const now = Date.now();
@@ -825,6 +963,8 @@ export class Store {
     this.db.prepare("DELETE FROM devices WHERE role = 'guest' AND expires_at < ?").run(now);
     this.db.prepare("DELETE FROM devices WHERE role = 'parent' AND expires_at < ?").run(now - 180 * 86_400_000);
     this.db.prepare('DELETE FROM ai_usage WHERE day < ?').run(new Date(now - 7 * 86_400_000).toISOString().slice(0, 10));
+    this.db.prepare('DELETE FROM audit WHERE at < ?').run(now - 90 * 86_400_000);
+    this.db.prepare('DELETE FROM ai_calls WHERE at < ?').run(now - 400 * 86_400_000);
   }
 
   close(): void { this.db.close(); }

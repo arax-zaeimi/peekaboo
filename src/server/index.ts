@@ -22,7 +22,7 @@ export async function startServer(overrides: Partial<Config> = {}, dbFile?: stri
   const hub = new Hub(store, cfg);
   const songs = songFiles(cfg);
   const handle = createApp({
-    store, hub, cfg, vault, tickets: new Tickets(), ai: new Ai(cfg), songs,
+    store, hub, cfg, vault, tickets: new Tickets(), ai: new Ai(cfg, (u) => store.addAiCall(u)), songs,
     limits: {
       family: new RateLimiter(cfg.limits.family, 3600_000),
       invite: new RateLimiter(cfg.limits.invite, 600_000),
