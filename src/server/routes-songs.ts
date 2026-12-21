@@ -35,6 +35,13 @@ export function parseRange(header: string | undefined, size: number): { start: n
 export function songRoutes(d: Deps): Routes {
   const { store, hub, cfg, songs, limits } = d;
   const fam = (ctx: Ctx) => ctx.device!.family_id;
+  /** Parents always; a guest only when its link allows songs; a baby screen only to play. */
+  const mayUse = (ctx: Ctx, play: boolean): void => {
+    const d = ctx.device!;
+    const ok = d.approved === 1 && (d.role === 'parent' || (d.role === 'baby' && play)
+      || (d.role === 'guest' && (JSON.parse(store.shareByDevice(d.id)?.allow ?? '[]') as string[]).includes('songs')));
+    if (!ok) throw new HttpError(403, 'You do not have access to the songs.');
+  };
   const changed = (ctx: Ctx) => hub.notifyFamily(fam(ctx), { t: 'songs-changed' });
   const library = (familyId: string): SongLibrary => ({
     songs: store.songs(familyId),
@@ -45,12 +52,14 @@ export function songRoutes(d: Deps): Routes {
   });
 
   return {
-    'GET /api/songs': { auth: 'parent', handler: (ctx) => library(fam(ctx)) },
+    // These three are open to guests ('viewer'); mayUse decides who may really use them.
+    'GET /api/songs': { auth: 'viewer', handler: (ctx) => { mayUse(ctx, false); return library(fam(ctx)); } },
 
     // The body is the MP3 itself (not JSON). The title comes in the address.
     'PUT /api/songs/upload': {
-      auth: 'parent',
+      auth: 'viewer',
       async handler(ctx) {
+        mayUse(ctx, false);
         if (!limits.upload.take(ctx.device!.id)) throw new HttpError(429, 'That is a lot of songs at once. Please wait a few minutes.');
         const title = S.SongTitle.safeParse(ctx.query.get('title') ?? '');
         if (!title.success) throw new HttpError(400, 'Please give the song a name.');
@@ -108,8 +117,9 @@ export function songRoutes(d: Deps): Routes {
 
     // Played by the family's baby screens and parents. Supports ranges, so the player can skip around.
     'GET /api/songs/audio': {
-      auth: 'device',
+      auth: 'viewer',
       async handler(ctx) {
+        mayUse(ctx, true);
         const song = store.song(fam(ctx), ctx.query.get('id') ?? '');
         if (!song) throw new HttpError(404, 'That song is not in your family.');
         const range = parseRange(ctx.req.headers.range, song.size);

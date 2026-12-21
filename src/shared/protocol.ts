@@ -11,12 +11,13 @@ export interface RosterEntry { id: string; pub: string; role: Role }
  * talk: talk to the baby (tap on, tap off); photo: take photos;
  * show: Show me, their camera and voice full screen on the baby screen.
  */
-export type GuestPermission = 'screen' | 'talk' | 'photo' | 'show';
-export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'show', 'photo'];
+export type GuestPermission = 'screen' | 'talk' | 'photo' | 'show' | 'songs';
+export const GUEST_PERMISSIONS: readonly GuestPermission[] = ['screen', 'talk', 'show', 'photo', 'songs'];
 
 /** The baby screen commands each guest permission allows. A guest never changes the age or the camera. */
 export function guestMaySend(allow: readonly GuestPermission[], cmd: { type: string }): boolean {
   if (cmd.type === 'photo') return allow.includes('photo');
+  if (cmd.type === 'song') return allow.includes('songs');
   if (cmd.type === 'show-parent') return allow.includes('show');
   if (cmd.type === 'talk') return allow.includes('talk') || allow.includes('show');
   return allow.includes('screen') && ['mode', 'scene', 'auto', 'extend', 'ambient', 'volume', 'light'].includes(cmd.type);

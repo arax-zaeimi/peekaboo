@@ -433,7 +433,12 @@ export function Watch({ session: s, babyId, approvals, guest }: {
                 <Label className="mt-2">{t.watch.volume}</Label>
                 <Slider min={0} max={1} step={0.05} value={[st?.volume ?? 0.5]} disabled={!st} onValueChange={(v) => send({ type: 'volume', value: v[0]! })} aria-label={t.watch.volume} />
               </div>}
-              {!guest && <Songs session={s} playing={st?.song} ready={!!st} phone={basic && !st?.songs} onPlay={(id, loop) => send({ type: 'song', id, loop })} />}
+            </CardContent>
+          </Card>}
+
+          {may('songs') && <Card>
+            <CardContent>
+              <Songs session={s} playing={st?.song} ready={!!st} phone={basic && !st?.songs} readOnly={!!guest} onPlay={(id, loop) => send({ type: 'song', id, loop })} />
             </CardContent>
           </Card>}
 
