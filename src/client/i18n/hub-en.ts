@@ -528,10 +528,10 @@ export const hubEn = {
   /** This phone as the baby screen (the phone app). */
   phoneBaby: {
     link: 'Use this phone as a baby screen',
-    intro: 'This phone shows a calm dark screen while parents watch and listen from theirs. The camera and microphone are on only while someone watches, and keep working if you close the app. Plug it in.',
+    intro: 'This phone shows the same calming scenes and sounds as the web baby screen, and parents control them from theirs. The camera and microphone are on only while someone watches, and keep working if you close the app. Plug it in.',
     keepTitle: 'Peekaboo baby screen is on',
     keepText: 'Parents in your family can watch. Tap to open it.',
-    scenesNote: 'Scenes, lullabies and movement alerts are only on the web baby screen for now.',
+    scenesNote: 'Scenes and sounds play while the app is open on this phone. Movement alerts are only on the web baby screen for now.',
     cameraBlocked: (detail: string) => `The camera or microphone is blocked (${detail}). Allow them in this phone’s settings, then tap Start again.`,
   },
 

@@ -12,6 +12,8 @@ on:
       - 'src/shared/**'
       - 'src/client/lib/**'
       - 'src/client/i18n/**'
+      - 'src/client/baby/**'
+      - 'scripts/build-stage.mjs'
       - '.github/workflows/mobile.yml'
 
 permissions:
