@@ -49,6 +49,14 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#5a4fd1",
+          "defaultChannel": "alerts"
+        }
+      ],
       "expo-audio"
     ],
     "web": {

@@ -100,7 +100,7 @@ export interface AdminAiInfo {
 }
 
 /** What this server offers, for the sign-in and settings screens. */
-export interface ServerFeatures { google: boolean; ai: boolean; aiProvider: 'anthropic' | 'openai' | null }
+export interface ServerFeatures { google: boolean; ai: boolean; aiProvider: 'anthropic' | 'openai' | null; /** Alerts to parents' phones while the app is closed. */ push: boolean }
 
 /** A share link for a guest: view-only, until it expires or is revoked. */
 export interface ShareInfo {

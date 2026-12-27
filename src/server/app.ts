@@ -11,6 +11,7 @@ import { DAY_MS, HANDLED, HttpError, parse, type Ctx, type Deps, type Routes } f
 import { accountRoutes, googleCallback, googleStartHandler } from './routes-account.js';
 import { adminRoutes } from './routes-admin.js';
 import { careRoutes } from './routes-care.js';
+import { pushRoutes } from './routes-push.js';
 import { shareRoutes } from './routes-share.js';
 import { songRoutes } from './routes-songs.js';
 import * as S from './schemas.js';
@@ -94,7 +95,7 @@ export function createApp(deps: Deps) {
 
     'GET /api/features': {
       auth: 'none',
-      handler: () => ({ google: !!cfg.google, ai: deps.ai.available, aiProvider: deps.ai.available ? cfg.ai.provider : null }),
+      handler: () => ({ google: !!cfg.google, ai: deps.ai.available, aiProvider: deps.ai.available ? cfg.ai.provider : null, push: deps.push.available }),
     },
 
     'GET /api/ice': {
@@ -305,7 +306,7 @@ export function createApp(deps: Deps) {
     },
   };
 
-  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps), ...songRoutes(deps), ...adminRoutes(deps) };
+  const routes: Routes = { ...core, ...accountRoutes(deps), ...careRoutes(deps), ...shareRoutes(deps), ...songRoutes(deps), ...pushRoutes(deps), ...adminRoutes(deps) };
 
   async function readJson(req: IncomingMessage): Promise<unknown> {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON.');

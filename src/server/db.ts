@@ -4,6 +4,7 @@
 // Baby profiles, tracker records, AI notes and two-step secrets are encrypted
 // with the server's data key before they are written (see vault.ts).
 // No video, audio, photos or IP addresses are ever stored.
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
 import type { Baby, BabyProfile, Entry, EntryData, Insight } from '../shared/care.js';
@@ -306,6 +307,25 @@ export class Store {
           CREATE TABLE admin_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         `);
         this.db.exec('PRAGMA user_version = 7');
+      });
+    }
+    if (version < 8) {
+      // Version 8: alerts to parents' phones. Where Google delivers them (sealed; the hash finds a
+      // phone that changed hands), and which baby screens are listening for crying.
+      this.tx(() => {
+        this.db.exec(`
+          CREATE TABLE push_tokens (
+            device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            token TEXT NOT NULL,
+            lang TEXT NOT NULL
+          );
+          CREATE TABLE listening (
+            device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+            told INTEGER NOT NULL DEFAULT 0
+          );
+        `);
+        this.db.exec('PRAGMA user_version = 8');
       });
     }
   }
@@ -951,6 +971,44 @@ export class Store {
       put.run('ai.inPerMillion', String(s.inPerMillion));
       put.run('ai.outPerMillion', String(s.outPerMillion));
     });
+  }
+
+  // ======================= alerts to phones =======================
+  savePushToken(deviceId: string, token: string, lang: 'en' | 'fa'): void {
+    const hash = crypto.createHash('sha256').update(token).digest('base64url');
+    this.tx(() => {
+      // One phone, one owner: whoever used this phone before stops getting alerts on it.
+      this.db.prepare('DELETE FROM push_tokens WHERE token_hash = ? OR device_id = ?').run(hash, deviceId);
+      this.db.prepare('INSERT INTO push_tokens (device_id, token_hash, token, lang) VALUES (?, ?, ?, ?)')
+        .run(deviceId, hash, this.vault.seal(`push:${deviceId}`, token), lang);
+    });
+  }
+
+  removePushToken(deviceId: string): void {
+    this.db.prepare('DELETE FROM push_tokens WHERE device_id = ?').run(deviceId);
+  }
+
+  /** The family's parent phones that are approved and still signed in. */
+  pushTargets(familyId: string): { deviceId: string; token: string; lang: 'en' | 'fa' }[] {
+    const rows = this.db.prepare(`SELECT p.device_id, p.token, p.lang FROM push_tokens p JOIN devices d ON d.id = p.device_id
+      WHERE d.family_id = ? AND d.role = 'parent' AND d.approved = 1 AND (d.expires_at IS NULL OR d.expires_at > ?)`)
+      .all(familyId, Date.now()) as { device_id: string; token: string; lang: 'en' | 'fa' }[];
+    return rows.map((r) => ({ deviceId: r.device_id, token: this.vault.open<string>(`push:${r.device_id}`, r.token), lang: r.lang }));
+  }
+
+  setListening(deviceId: string, on: boolean): void {
+    if (on) this.db.prepare('INSERT INTO listening (device_id) VALUES (?) ON CONFLICT(device_id) DO NOTHING').run(deviceId);
+    else this.db.prepare('DELETE FROM listening WHERE device_id = ?').run(deviceId);
+  }
+
+  listeningDevices(): { id: string; familyId: string; told: boolean }[] {
+    const rows = this.db.prepare('SELECT l.device_id, l.told, d.family_id FROM listening l JOIN devices d ON d.id = l.device_id')
+      .all() as { device_id: string; told: number; family_id: string }[];
+    return rows.map((r) => ({ id: r.device_id, familyId: r.family_id, told: r.told === 1 }));
+  }
+
+  setLostTold(deviceId: string, told: boolean): void {
+    this.db.prepare('UPDATE listening SET told = ? WHERE device_id = ?').run(told ? 1 : 0, deviceId);
   }
 
   // ======================= housekeeping =======================

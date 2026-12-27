@@ -109,6 +109,15 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 - The parent's camera and microphone are requested only when they tap **Show me** or **Hold to talk**.
 - **Switch camera** and **Night view** are commands in the same encrypted channel, from parents only (a guest's are ignored). Night view on the watching phone is a local filter. The **Night light** level travels the same way; a guest may set it only if its link allows changing the screen. The baby screen clamps it to 0–100, turns on at no more than a very dim 5 whatever level is asked for, and only ever draws a warm white colour; it never turns on the flashlight.
 
+## Alerts to parents' phones
+
+- **Listen for crying** is off until someone turns it on, on the baby screen itself. While it is on, the baby screen's microphone stays on even when nobody watches. The sound level is measured on that device and each moment of sound is thrown away at once: nothing is recorded, and no sound or level is sent. **Stop camera** on a parent's phone ends the call but not the listening; that is turned off on the baby screen.
+- When it is loud, the baby screen tells our server only "alert". The server also raises one when a listening baby screen has been disconnected for 90 seconds. So the server learns when alerts happen, which is not stored.
+- Alerts reach a phone through Google (Firebase Cloud Messaging). Google sees which phone gets a message and when, and a fixed text asking to open Peekaboo. The text never says what happened, and holds no names, family or device ids.
+- Alerts go only to approved parent phones that are still signed in. The phone's delivery token is stored encrypted, and is deleted with the device, when the app is removed, or when someone else signs in on that phone.
+- The server signs in to Google with a service account that can only send messages. Its key lives only in the server's environment.
+- Alerts can be late or lost (no internet, battery saving, a problem at Google). They are a help, not a replacement for checking on a baby.
+
 ## Car mode (no internet)
 
 - Two phones connect directly, with no server: not for setup and not for media. The app itself loads from the service worker's copy, which caches only the app's own static files (never API answers).
@@ -147,6 +156,8 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 | Per parent device: account, sign-in expiry, coarse browser label | Session list and expiry |
 | Guest links: lookup id, label, MAC'd roster, end time | Shared live views (removed when they end) |
 | Baby profiles and log entries, **encrypted** (type and times in the clear for sorting) | The family's baby log |
+| Per parent phone with alerts: Google's delivery token, **encrypted**, a hash of it, and the language | Alerts while the app is closed |
+| Which baby screens are listening for crying | Telling parents when one disappears |
 | Family settings, last smart insight per baby, daily AI request count | Settings and limits |
 | Security log (sign-up, sign-in, failed sign-in, recovery code used, admin actions): time, event, account id, a few plain words; no IP addresses; deleted after 90 days | The admin page's log |
 | Per smart-insight call: time, family id, kind, model, token counts; deleted after 400 days | The admin page's AI cost and budget |

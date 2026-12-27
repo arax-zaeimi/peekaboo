@@ -122,7 +122,7 @@ The app container runs read-only, as a non-root user, with all Linux capabilitie
 
 **Optional settings from GitHub.** On the automatic deploy you can keep the optional settings in the repository's `production` environment instead of editing `.env` on the server (Settings → Environments → production):
 
-- secrets: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_CLIENT_SECRET`
+- secrets: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_CLIENT_SECRET`, `FCM_SERVICE_ACCOUNT`
 - variables: `GOOGLE_CLIENT_ID`, `AI_PROVIDER`, `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `AI_PER_DAY`
 
 Each deploy copies the ones that are set into the server's `.env`; anything not set keeps the server's value. Run the workflow by hand (Actions → CI and deploy → Run workflow) to apply a change without a new merge.
@@ -145,6 +145,7 @@ Each deploy copies the ones that are set into the server's `.env`; anything not 
 | `AI_PROVIDER` | the one with a key | `anthropic` or `openai`, when both keys are set |
 | `ANTHROPIC_MODEL` / `OPENAI_MODEL` | `claude-opus-5-5` / `gpt-5` | Model to use |
 | `AI_PER_DAY` | `30` | Smart-insight requests per family per day |
+| `FCM_SERVICE_ACCOUNT` | none | Turn on alerts to parents' phones: a Firebase service account's JSON key, as base64 on one line. Give the account only the role **Firebase Cloud Messaging API Admin** |
 
 ## Project layout
 
@@ -166,8 +167,8 @@ test/           Vitest suites
 
 ## Known limits
 
-- **Background alerts.** Alerts work while the parent's page is open, including in a background tab. Push notifications when the browser is fully closed are not built yet. Vaccine reminders use the phone's own calendar instead.
-- **Pets: reminders.** Medicine, shot and care reminders show inside the app (Today, Health and the badges). Notifications when the app is closed need push alerts, which are not built yet.
+- **Background alerts.** With **Listen for crying** on (in the baby screen's grown-up panel), the Android app gets an alert when it is loud or the baby screen disappears, even when the app is closed. Alerts can be late or lost, so don't rely on them alone. In a browser, alerts work while the parent's page is open, including in a background tab. Movement alerts need someone watching. Vaccine reminders use the phone's own calendar instead.
+- **Pets: reminders.** Medicine, shot and care reminders show inside the app (Today, Health and the badges). They are not sent as phone alerts yet.
 - **Pets: early warnings** are patterns in what you logged. They are not a diagnosis and not a replacement for a vet. They only see what you write down, so a gap in the log hides a problem.
 - **Pets: sign-in and welcome screens** still talk about "your baby". The app itself says "baby or pet" once you are in.
 - **Vaccine schedules** are the routine publicly funded ones for babies and young children. They are a guide: the family's public health unit or doctor has the final word.

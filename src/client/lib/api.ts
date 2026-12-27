@@ -123,6 +123,12 @@ export const api = {
     return data.song;
   },
 
+  // ---------- alerts while the app is closed ----------
+  pushRegister: (token: string, lang: 'en' | 'fa') => call('POST', '/api/push/register', { token, lang }),
+  pushListening: (on: boolean) => call('POST', '/api/push/listening', { on }),
+  /** From a baby screen: alerts the parents' phones. `sent` is how many phones it went out to. */
+  pushAlert: () => call<{ sent: number }>('POST', '/api/push/alert', {}),
+
   // ---------- admin ----------
   adminMe: () => call<{ admin: boolean; listed: boolean; needsProtection: boolean }>('GET', '/api/admin/me'),
   adminOverview: () => call<AdminOverview>('GET', '/api/admin/overview'),

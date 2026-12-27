@@ -2,6 +2,7 @@
 // and on-device monitoring. The React screen around it only adds the grown-up panel.
 import { stageFor, type BabyCommand, type BabyStatus, type Mode } from '../../shared/protocol.js';
 import { BabyHost } from '../lib/call.js';
+import { Listening } from '../lib/listening.js';
 import { countCameras, facingOf, openCamera, setLowLight, type Facing } from '../lib/camera.js';
 import { lightColor, nextLight } from '../lib/light.js';
 import { soundPercent } from '../lib/levels.js';
@@ -75,6 +76,8 @@ export class BabyEngine {
     /** The grown-ups forced the sound onto the loudspeaker (see setLoudspeaker). */
     loudspeaker: false,
   };
+  /** "Listen for crying": alerts the parents' phones even when nobody watches. */
+  readonly listening = new Listening();
   private switching = false;
   private switchingMic = false;
   private analyser: AnalyserNode | null = null;
@@ -99,6 +102,7 @@ export class BabyEngine {
   async start(): Promise<void> {
     this.sounds.unlock();
     const mic = await this.openMic();
+    await this.listening.load();
     let video: MediaStreamTrack;
     try { video = await openCamera(this.st.facing); } catch (e) { mic.stop(); throw e; }
     this.st.facing = facingOf(video, this.st.facing);
@@ -440,8 +444,13 @@ export class BabyEngine {
         }
         prev = gray;
       }, 500),
-      window.setInterval(() => this.sendStatus(), 1000),
+      window.setInterval(() => { this.listening.tick(this.hearing() ? this.soundPeak : null); this.sendStatus(); }, 1000),
     );
+  }
+
+  /** False when the microphone gives nothing: it stopped, or the browser holds sound back until a tap. */
+  private hearing(): boolean {
+    return this.sounds.ctx?.state === 'running' && this.stream?.getAudioTracks()[0]?.readyState === 'live';
   }
 
   private watchBattery(): void {
@@ -554,6 +563,7 @@ export class BabyEngine {
     if (!this.running && !this.stream) return;
     this.running = false;
     this.timers.forEach(clearInterval);
+    this.listening.stop();
     this.host?.dispose();
     this.host = null;
     this.sounds.stopAll();

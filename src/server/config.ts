@@ -7,6 +7,9 @@ const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()
 
 export type AiProvider = 'anthropic' | 'openai';
 
+/** The Google service account that sends alerts to phones. The URLs differ only in tests. */
+export interface FcmAccount { projectId: string; clientEmail: string; privateKey: string; authUrl: string; sendUrl: string }
+
 export interface Config {
   port: number;
   host: string;
@@ -43,6 +46,8 @@ export interface Config {
    * else to the data folder (development, tests).
    */
   songs: { bucket: string | null; region: string; accessKeyId: string; secretAccessKey: string; maxBytes: number; familyBytes: number; maxCount: number };
+  /** Sends alerts to parents' phones while the app is closed. Null: that is off. */
+  fcm: FcmAccount | null;
   /** Emails of the people who may open the admin page (they also need two-step sign-in or Google on their account). */
   adminEmails: string[];
   /** Requests allowed per IP: new families per hour, invite look-ups per 10 minutes, API calls per minute, sign-in attempts per 10 minutes. */
@@ -73,6 +78,24 @@ function aiProvider(): AiProvider | null {
   return null;
 }
 
+/**
+ * FCM_SERVICE_ACCOUNT is the service account's JSON key file in base64. A broken value turns these
+ * alerts off (and says so in the log) instead of keeping the whole server from starting.
+ */
+export function fcmAccount(value: string | undefined): FcmAccount | null {
+  if (!value?.trim()) return null;
+  try {
+    const k = JSON.parse(Buffer.from(value.trim(), 'base64').toString('utf8')) as Record<string, unknown>;
+    const { project_id: projectId, client_email: clientEmail, private_key: privateKey } = k;
+    if (typeof projectId !== 'string' || typeof clientEmail !== 'string' || typeof privateKey !== 'string') throw new Error('incomplete');
+    crypto.createPrivateKey(privateKey);
+    return { projectId, clientEmail, privateKey, authUrl: 'https://oauth2.googleapis.com/token', sendUrl: 'https://fcm.googleapis.com' };
+  } catch {
+    console.error('FCM_SERVICE_ACCOUNT is not a service account key in base64. Alerts to phones are off.');
+    return null;
+  }
+}
+
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   const production = overrides.production ?? env.NODE_ENV === 'production';
   const dataDir = path.resolve(overrides.dataDir ?? env.DATA_DIR ?? 'data');
@@ -101,6 +124,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       openaiModel: env.OPENAI_MODEL || 'gpt-5',
       perDay: Number(env.AI_PER_DAY ?? 30),
     },
+    fcm: fcmAccount(env.FCM_SERVICE_ACCOUNT),
     adminEmails: list(env.ADMIN_EMAILS).map((e) => e.toLowerCase()),
     songs: {
       bucket: env.SONGS_BUCKET?.trim() || null,

@@ -40,6 +40,12 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - name: Add Google's app identifiers for alerts
+        # Not a password (every APK carries them), but kept out of the public repository. Without the
+        # secret (a fork, for example) the app still builds, minus alerts while it is closed.
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json; fi
       - run: npx expo prebuild --platform android --no-install
       - name: Build the debug app for the emulator
         working-directory: mobile/android
@@ -67,6 +73,12 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - name: Add Google's app identifiers for alerts
+        # Not a password (every APK carries them), but kept out of the public repository. Without the
+        # secret (a fork, for example) the app still builds, minus alerts while it is closed.
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > google-services.json; fi
       - run: npx expo prebuild --platform android --no-install
       - name: Build the release app for phones
         working-directory: mobile/android

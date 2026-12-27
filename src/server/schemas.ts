@@ -55,6 +55,9 @@ export const AdminAi = z.object({
   inPerMillion: z.number().min(0).max(1000),
   outPerMillion: z.number().min(0).max(1000),
 }).strict();
+/** Where Google delivers a phone's alerts (an FCM registration token). */
+export const PushRegister = z.object({ token: z.string().min(20).max(4096).regex(/^[A-Za-z0-9_:.%-]+$/), lang: z.enum(['en', 'fa']) }).strict();
+export const PushListening = z.object({ on: z.boolean() }).strict();
 export const SongRef = z.object({ id: SongId }).strict();
 export const RenameSong = z.object({ id: SongId, title: SongTitle }).strict();
 

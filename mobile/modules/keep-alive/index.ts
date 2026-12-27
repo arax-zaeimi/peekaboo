@@ -7,10 +7,25 @@ import { PermissionsAndroid, Platform } from 'react-native';
 interface Native {
   start(kind: 'camera' | 'listen', title: string, text: string): void;
   stop(): void;
+  startMeter(): boolean;
+  takeLevel(): number;
+  stopMeter(): void;
 }
 
 const native = Platform.OS === 'android' ? requireNativeModule<Native>('PeekabooKeepAlive') : null;
 let running = false;
+
+/** How loud the room is. Only numbers come out: no sound is kept (see SoundMeter.kt). */
+export const soundMeter = {
+  /** Opens the microphone if it is not open yet. False when it is blocked or taken. */
+  start(): boolean { return native?.startMeter() ?? false; },
+  /** The loudest moment since the last call (RMS, 0 to 1). Null when the microphone gave nothing. */
+  take(): number | null {
+    const level = native?.takeLevel() ?? -1;
+    return level < 0 ? null : level;
+  },
+  stop(): void { native?.stopMeter(); },
+};
 
 export const keepAlive = {
   get running(): boolean { return running; },

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Rich, t as msg, useT } from '@/i18n';
 import { api } from '@/lib/api';
@@ -399,6 +400,8 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
               </CardContent>
             </Card>
 
+            <ListenCard engine={engine} />
+
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={stop}><SquareIcon /> {t.baby.stop}</Button>
               <DisconnectButton s={s} />
@@ -408,5 +411,48 @@ function GrownUpPanel({ s, engine, watching, close, stop }: { s: Session; engine
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Listen for crying": alerts on the parents' phones even when nobody watches. Off until turned on here. */
+function ListenCard({ engine }: { engine: BabyEngine }) {
+  const t = useT();
+  const L = t.hub.listen;
+  const { on, limit, deaf } = engine.listening;
+  const [offered, setOffered] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState('');
+  const [, bump] = useState(0);
+  useEffect(() => { api.features().then((x) => setOffered(x.push)).catch(() => {}); }, []);
+  if (!offered && !on) return null;
+
+  const test = async () => {
+    setBusy(true);
+    setResult('');
+    try { setResult((await api.pushAlert()).sent ? L.testSent : L.testNone); } catch (e) { setResult(errorText(e)); }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <CardHeader><CardTitle>{L.title}</CardTitle></CardHeader>
+      <CardContent className="grid gap-4">
+        <p className="text-muted-foreground text-sm">{L.hint}</p>
+        <ToggleGroup type="single" value={on ? 'on' : 'off'} onValueChange={(v) => { if (v) { engine.listening.set(v === 'on'); bump((n) => n + 1); } }} aria-label={L.title}>
+          <ToggleGroupItem value="off">{L.off}</ToggleGroupItem>
+          <ToggleGroupItem value="on">{L.on}</ToggleGroupItem>
+        </ToggleGroup>
+        {on && (
+          <>
+            {deaf && <p role="alert" className="text-destructive text-sm font-bold">{L.deaf}</p>}
+            <div className="grid gap-2">
+              <Label>{L.limit}</Label>
+              <Slider min={20} max={95} step={5} value={[limit]} onValueChange={(v) => { engine.listening.setLimit(v[0]!); bump((n) => n + 1); }} aria-label={L.limit} />
+            </div>
+            <Button variant="outline" disabled={busy} onClick={() => void test()}>{L.test}</Button>
+            {result && <p role="status" className="text-sm font-bold">{result}</p>}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

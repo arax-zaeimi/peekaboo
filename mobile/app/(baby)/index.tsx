@@ -16,13 +16,13 @@ import { BabyStage } from '../../src/baby-stage';
 import { arm, babyEngine, disarm, useBabyEngine } from '../../src/baby-runtime';
 import { sessionEnded, start as restartApp } from '../../src/auth';
 import { SERVER_HOST, SERVER_ORIGIN } from '../../src/config';
-import { errorText, Rich, useT } from '../../src/i18n';
+import { errorText, Rich, useFormat, useT } from '../../src/i18n';
 import { confirm } from '../../src/confirm';
 import { HoldButton } from '../../src/hold-button';
 import { moving } from '../../src/moving';
 import { QrCode } from '../../src/qr-code';
 import { useSession } from '../../src/session';
-import { Button, Card, colors, ErrorText, Heading, LinkButton, Loading, Screen, Segmented } from '../../src/ui';
+import { Button, Card, colors, ErrorText, Heading, LinkButton, Loading, Notice, Screen, Segmented, Stepper } from '../../src/ui';
 
 export default function BabyHome() {
   const t = useT();
@@ -257,10 +257,50 @@ function Panel({ s, engine, close, stop }: { s: Session; engine: PhoneBaby; clos
           <Text style={styles.note}>{t.hub.phoneBaby.scenesNote}</Text>
         </Card>
 
+        <ListenCard engine={engine} />
+
         <Button title={t.baby.stop} variant="outline" onPress={stop} />
         <Disconnect s={s} />
       </ScrollView>
     </View>
+  );
+}
+
+/** "Listen for crying": alerts on the parents' phones even when nobody watches. Off until turned on here. */
+function ListenCard({ engine }: { engine: PhoneBaby }) {
+  const t = useT();
+  const f = useFormat();
+  const L = t.hub.listen;
+  const { on, limit, deaf } = engine.listening;
+  const [offered, setOffered] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { api.features().then((x) => setOffered(x.push)).catch(() => {}); }, []);
+  if (!offered && !on) return null;
+
+  const test = async () => {
+    setBusy(true); setSent(''); setError('');
+    try {
+      if ((await api.pushAlert()).sent) setSent(L.testSent); else setError(L.testNone);
+    } catch (e) { setError(errorText(e, t)); }
+    setBusy(false);
+  };
+  return (
+    <Card title={L.title}>
+      <Text style={styles.note}>{L.hint}</Text>
+      <Segmented value={on ? 1 : 0} options={[{ value: 0, label: L.off }, { value: 1, label: L.on }]} onChange={(v) => engine.setListening(v === 1)} label={L.title} />
+      {on ? (
+        <>
+          {deaf ? <ErrorText text={L.deaf} /> : null}
+          <Text style={styles.note}>{L.limit}</Text>
+          <Stepper value={limit} shown={f.digits(limit)} min={20} max={95} step={5} label={L.limit} onChange={(v) => engine.setListenLimit(v)} />
+          <Button title={L.test} variant="outline" busy={busy} onPress={() => void test()} />
+          <Notice text={sent} />
+          <ErrorText text={error} />
+        </>
+      ) : null}
+    </Card>
   );
 }
 
