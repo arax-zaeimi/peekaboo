@@ -22,6 +22,7 @@ export const hubEn = {
   pets: petsEn,
 
   auth: {
+    builtBy: 'Built by Arax Zaeimi',
     headline: 'Everything for your baby, in one calm place.',
     sub: 'Monitor, feeds, sleep, diapers, growth and vaccines. Private by design.',
     features: { monitor: 'Live monitor', log: 'Feeds & sleep', growth: 'Growth charts', vaccines: 'Vaccine reminders' },
