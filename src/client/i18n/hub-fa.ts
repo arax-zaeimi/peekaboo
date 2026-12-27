@@ -19,6 +19,7 @@ export const hubFa: HubMessages = {
   ord,
 
   auth: {
+    builtBy: 'ساخته‌شده توسط Arax Zaeimi',
     headline: 'همه‌چیز برای کودکتان، در یک جای آرام.',
     sub: 'مراقبت تصویری، شیر و خواب، پوشک، رشد و واکسن. با حریم خصوصی کامل.',
     features: { monitor: 'مراقبت زنده', log: 'شیر و خواب', growth: 'نمودار رشد', vaccines: 'یادآوری واکسن' },

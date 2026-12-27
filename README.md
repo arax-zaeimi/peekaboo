@@ -1,5 +1,7 @@
 # Peekaboo
 
+Built by [Arax Zaeimi](https://arax.zaeimi.dev), Backend & AI Engineer.
+
 One calm place for everything about your baby, made for busy parents who are not technical: a private baby monitor, the baby log, growth charts, milestones and vaccines, with optional smart insights.
 
 - **Today**: one tap to log a feed (breast with a timer, bottle, solids), sleep (timer), diaper, pumping, temperature, medicine or a note. Shows time since the last feed and diaper, the next nap window for the baby's age, today's totals (feeds, pumped milk, sleep and diapers, plus medicine, temperature, measurements and notes once logged), a 7-day chart and a timeline. **Customize** chooses which of these show and in what order, separately on each phone. Every parent's phone sees the same log.

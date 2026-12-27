@@ -182,6 +182,7 @@ function AuthWelcome({ notice, google, go, onBabyScreen, onJoin }: {
         <Row icon={<CarIcon />} title={t.car.entry} text={t.car.entryHint} onClick={() => location.assign('/car')} />
       </div>
       <LanguageSwitch className="mx-auto w-full max-w-xs" />
+      <a href="https://arax.zaeimi.dev/" target="_blank" rel="author noopener" className="text-muted-foreground mx-auto text-sm hover:underline">{t.hub.auth.builtBy}</a>
     </AuthShell>
   );
 }
