@@ -10,7 +10,7 @@ import { errorText, useLang, useT } from './i18n';
 import { useSession } from './session';
 import { Button, Card, colors, ErrorText } from './ui';
 
-const NONE: ServerFeatures = { google: false, ai: false, aiProvider: null };
+const NONE: ServerFeatures = { google: false, ai: false, aiProvider: null, push: false };
 let known: ServerFeatures | null = null;
 
 /** The words for a baby, or for a pet: a pet's own text replaces what differs. */

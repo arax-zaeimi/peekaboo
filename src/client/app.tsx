@@ -36,7 +36,7 @@ type Boot =
 /** Set while a baby screen moves into another family, so the old family's goodbye is not treated as removal. */
 export const moving = { now: false };
 
-const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null };
+const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null, push: false };
 
 async function start(): Promise<Boot> {
   // A guest link carries its secret in the #fragment, which browsers never send to the server.

@@ -41,6 +41,12 @@ adb install -r apk\app-debug.apk
 adb reverse tcp:8081 tcp:8081
 ```
 
+### Alerts while the app is closed
+
+They need `google-services.json` from the Firebase project (Project settings, Android app `dev.zaeimi.peekaboo`). Put it in this folder;
+git ignores it. CI takes it from the repository secret `GOOGLE_SERVICES_JSON` (the file as base64). Without it the app builds and works, minus
+these alerts. The server needs `FCM_SERVICE_ACCOUNT` (see `../README.md`).
+
 ### On a real phone
 
 The same workflow also builds a **release** app (`peekaboo-release-arm64`), which carries its own JavaScript, so no computer needs to

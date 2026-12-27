@@ -13,22 +13,38 @@ const HOLD = 3;
 /** After an alert for sound or movement, the same one stays quiet this long. */
 const COOLDOWN_MS = 60_000;
 
-export class AlertWatcher {
+/** Decides when a sound level has been loud for long enough to alert, and not again straight away. */
+export class LoudWatcher {
   private loudFor = 0;
+  private quietUntil = 0;
+
+  /** Feed the level about once a second. True when it is time to alert. */
+  hear(level: number, limit: number, now = Date.now()): boolean {
+    this.loudFor = level >= limit ? this.loudFor + 1 : 0;
+    if (this.loudFor < HOLD || now <= this.quietUntil) return false;
+    this.quietUntil = now + COOLDOWN_MS;
+    return true;
+  }
+
+  /** The last alert did not get through: the next loud moment may alert again. */
+  again(): void { this.quietUntil = 0; }
+}
+
+export class AlertWatcher {
+  private loud = new LoudWatcher();
   private moveFor = 0;
   private lastMode: Mode | null = null;
   private cameraLost = false;
-  private quietUntil = { sound: 0, motion: 0 };
+  private moveQuietUntil = 0;
   private lastStatusAt = 0;
 
   /** Feed each status message. Returns the alerts it caused; `quiet` ones go in the log without a beep. */
   status(x: BabyStatus, th: Thresholds, now = Date.now()): { kind: AlertKind; quiet?: boolean }[] {
     const out: { kind: AlertKind; quiet?: boolean }[] = [];
     this.lastStatusAt = now;
-    this.loudFor = x.sound >= th.sound ? this.loudFor + 1 : 0;
     this.moveFor = x.mode === 'sleep' && x.motion >= th.motion ? this.moveFor + 1 : 0;
-    if (this.loudFor >= HOLD && now > this.quietUntil.sound) { this.quietUntil.sound = now + COOLDOWN_MS; out.push({ kind: 'loud' }); }
-    if (this.moveFor >= HOLD && now > this.quietUntil.motion) { this.quietUntil.motion = now + COOLDOWN_MS; out.push({ kind: 'move' }); }
+    if (this.loud.hear(x.sound, th.sound, now)) out.push({ kind: 'loud' });
+    if (this.moveFor >= HOLD && now > this.moveQuietUntil) { this.moveQuietUntil = now + COOLDOWN_MS; out.push({ kind: 'move' }); }
     if (!x.camera && !this.cameraLost) out.push({ kind: 'camera' });
     this.cameraLost = !x.camera;
     if (this.lastMode === 'play' && x.mode === 'rest') out.push({ kind: 'time', quiet: true });

@@ -36,6 +36,9 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Google's app identifiers for alerts (see README.md)
+google-services.json
+
 # generated native folders
 /ios
 /android

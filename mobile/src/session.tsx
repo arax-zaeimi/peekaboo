@@ -8,6 +8,7 @@ import { sessionEnded } from './auth';
 import { disarm, keptSession, screenOpened } from './baby-runtime';
 import { moving } from './moving';
 import { errorText, useT } from './i18n';
+import { usePhoneAlerts } from './phone-alerts';
 import { Button, ErrorText, Loading, Screen } from './ui';
 
 const SessionContext = createContext<Session | null>(null);
@@ -47,7 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (session) return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
+  if (session) return <SessionContext.Provider value={session}><PhoneAlerts />{children}</SessionContext.Provider>;
   if (error) {
     return (
       <Screen>
@@ -57,6 +58,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }
   return <Loading />;
+}
+
+function PhoneAlerts() {
+  usePhoneAlerts(useSession());
+  return null;
 }
 
 /** The session, re-rendering the screen when the family or who is online changes. */

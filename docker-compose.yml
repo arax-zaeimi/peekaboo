@@ -32,6 +32,8 @@ services:
       SONGS_REGION: ${SONGS_REGION:-}
       SONGS_ACCESS_KEY_ID: ${SONGS_ACCESS_KEY_ID:-}
       SONGS_SECRET_ACCESS_KEY: ${SONGS_SECRET_ACCESS_KEY:-}
+      # Optional: alerts to parents' phones (a Firebase service account key, base64 on one line).
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
     volumes:
       - app-data:/data
     read_only: true

@@ -11,6 +11,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * connections) when the app is closed or the screen is off. See KeepAliveService.
  */
 class KeepAliveModule : Module() {
+  private val meter = SoundMeter()
+
   override fun definition() = ModuleDefinition {
     Name("PeekabooKeepAlive")
 
@@ -28,5 +30,12 @@ class KeepAliveModule : Module() {
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       context.stopService(Intent(context, KeepAliveService::class.java))
     }
+
+    // How loud the room is, for a baby screen that listens for crying while nobody watches.
+    Function("startMeter") { meter.start() }
+    Function("takeLevel") { meter.take() }
+    Function("stopMeter") { meter.stop() }
+
+    OnDestroy { meter.stop() }
   }
 }

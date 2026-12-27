@@ -33,7 +33,7 @@ import { BabyAvatar, Settings } from './settings';
 import { Today } from './today';
 import { Watch } from './watch';
 
-const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null };
+const NO_FEATURES: ServerFeatures = { google: false, ai: false, aiProvider: null, push: false };
 
 type Tab = 'today' | 'monitor' | 'reports' | 'growth' | 'health' | 'settings';
 

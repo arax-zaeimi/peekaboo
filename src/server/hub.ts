@@ -111,6 +111,10 @@ export class Hub {
     return [...new Set([...this.conns].filter((c) => c.familyId === familyId).map((c) => c.deviceId))];
   }
 
+  isOnline(deviceId: string): boolean {
+    return [...this.conns].some((c) => c.deviceId === deviceId);
+  }
+
   private broadcastPresence(familyId: string): void {
     this.notifyFamily(familyId, { t: 'presence', online: this.online(familyId) });
   }

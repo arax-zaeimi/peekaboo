@@ -520,6 +520,7 @@ export const hubEn = {
     privacy: [
       'Baby records are encrypted on our server with a key only the server holds. They are not shared with anyone.',
       'Video, sound and photos go directly between your devices, encrypted end to end. Nothing is recorded.',
+      'Phone alerts travel through Google and only say to open Peekaboo, never what happened or who it is about.',
       'Smart insights are off until you turn them on, and then only see an anonymous summary and the questions you ask.',
       'Passwords are stored as a slow, salted hash. Sign-ins end by themselves, and you can end them here at any time.',
     ],
@@ -527,9 +528,22 @@ export const hubEn = {
   },
 
   /** This phone as the baby screen (the phone app). */
+  /** Alerts on the parents' phones while nobody watches (set on the baby screen). */
+  listen: {
+    title: 'Listen for crying',
+    hint: 'Alerts the parents’ phones when it is loud here, even if nobody is watching. The microphone stays on, but no sound is recorded or sent. Parents also get an alert if this baby screen loses its connection. Alerts can be late or fail to arrive, so don’t rely on them alone. Keep this device plugged in.',
+    on: 'On',
+    off: 'Off',
+    limit: 'How loud before it alerts (lower is more sensitive)',
+    test: 'Send a test alert',
+    testSent: 'Sent. It should show on the parents’ phones in a few seconds.',
+    testNone: 'No phone got it. A parent needs to open the Peekaboo Android app, sign in and allow notifications first.',
+    deaf: 'The microphone isn’t working right now, so crying can’t be heard. Check that no other app or call is using it.',
+  },
+
   phoneBaby: {
     link: 'Use this phone as a baby screen',
-    intro: 'This phone shows the same calming scenes and sounds as the web baby screen, and parents control them from theirs. The camera and microphone are on only while someone watches, and keep working if you close the app. Plug it in.',
+    intro: 'This phone shows the same calming scenes and sounds as the web baby screen, and parents control them from theirs. The camera and microphone are on only while someone watches (unless you turn on Listen for crying, which uses the microphone), and keep working if you close the app. Plug it in.',
     keepTitle: 'Peekaboo baby screen is on',
     keepText: 'Parents in your family can watch. Tap to open it.',
     scenesNote: 'Scenes and sounds play while the app is open on this phone. Movement alerts are only on the web baby screen for now.',

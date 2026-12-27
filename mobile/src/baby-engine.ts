@@ -6,7 +6,8 @@
 //
 // The camera and microphone are on only while someone watches (or for a short while after), and a
 // parent can turn them off from afar. Between watches the phone is "armed": nothing is recorded or
-// sent, but the connection to the family stays up, so a parent who taps Watch gets the picture at
+// sent (with "Listen for crying" on, only the loudness of the room is measured, on this phone), but
+// the connection to the family stays up, so a parent who taps Watch gets the picture at
 // once. A foreground service (modules/keep-alive) keeps all this running when the app is closed.
 import InCallManager from 'react-native-incall-manager';
 import { stageFor, type BabyCommand, type Mode } from '../../src/shared/protocol';
@@ -16,7 +17,9 @@ import { countCameras, facingOf, openCamera, type Facing } from '../../src/clien
 import { nextLight } from '../../src/client/lib/light';
 import { platform } from '../../src/client/lib/platform';
 import type { Session } from '../../src/client/lib/session';
-import { keepAlive } from '../modules/keep-alive';
+import { Listening } from '../../src/client/lib/listening';
+import { soundPercent } from '../../src/client/lib/levels';
+import { keepAlive, soundMeter } from '../modules/keep-alive';
 import { openMedia } from './capture';
 import { PhoneSong } from './phone-song';
 
@@ -29,6 +32,8 @@ const LIMIT_MIN = 20;
 const IDLE_MS = 30_000;
 /** How long it waits for the first parent after turning on. */
 const FIRST_MS = 60_000;
+/** A call that is starting gets the microphone to itself for this long. */
+const CALLING_MS = 15_000;
 
 export class PhoneBaby {
   stream: MediaStream | null = null;
@@ -50,6 +55,9 @@ export class PhoneBaby {
   private soundPeak = 0;
   private switching = false;
   private armed = false;
+  /** "Listen for crying": alerts the parents' phones even when nobody watches. */
+  readonly listening = new Listening();
+  private callingUntil = 0;
   /** Sends a message to the scenes-and-sounds page, while a screen shows it. */
   private stageSend: ((m: object) => void) | null = null;
   private stageReady = false;
@@ -66,6 +74,7 @@ export class PhoneBaby {
     const kv = platform().kv;
     this.facing = (await kv.get<Facing>('facing')) ?? 'user';
     this.months = (await kv.get<number>('months')) ?? 2;
+    await this.listening.load();
     // Video mode puts the parents' voices on the loudspeaker, and the screen stays on.
     InCallManager.start({ media: 'video' });
     InCallManager.setKeepScreenOn(true);
@@ -91,7 +100,7 @@ export class PhoneBaby {
     });
     this.timers.push(
       setInterval(() => { void this.host?.soundLevel().then((v) => { if (v !== null) this.soundPeak = Math.max(this.soundPeak, v); }).catch(() => {}); }, 300),
-      setInterval(() => this.sendStatus(), 1000),
+      setInterval(() => { this.listen(); this.sendStatus(); }, 1000),
     );
     // Nobody is watching yet: the camera that was opened to get the permissions closes soon.
     this.scheduleIdle(FIRST_MS);
@@ -99,9 +108,29 @@ export class PhoneBaby {
 
   /** The camera and microphone, opened if they are not already (a parent is calling). */
   private ensureStream(): Promise<MediaStream | null> {
+    this.callingUntil = Date.now() + CALLING_MS;
+    soundMeter.stop();
     if (this.healthy() && this.stream) return Promise.resolve(this.stream);
     return this.open();
   }
+
+  /** Once a second: the room's level, from the call while someone watches, else from the sound meter. */
+  private listen(): void {
+    const was = this.listening.deaf;
+    let level: number | null | undefined;
+    if (this.watching.length || Date.now() < this.callingUntil) {
+      soundMeter.stop();
+      level = this.watching.length ? this.soundPeak : undefined;
+    } else if (this.listening.on) {
+      const rms = soundMeter.start() ? soundMeter.take() : null;
+      level = rms === null ? null : soundPercent(rms);
+    } else soundMeter.stop();
+    this.listening.tick(level);
+    if (this.listening.deaf !== was) this.changed();
+  }
+
+  setListening(on: boolean): void { this.listening.set(on); this.changed(); }
+  setListenLimit(limit: number): void { this.listening.setLimit(limit); this.changed(); }
 
   private open(): Promise<MediaStream | null> {
     this.opening ??= (async () => {
@@ -325,6 +354,8 @@ export class PhoneBaby {
     clearTimeout(this.idle);
     this.timers.forEach(clearInterval);
     this.timers = [];
+    this.listening.stop();
+    soundMeter.stop();
     this.host?.dispose();
     this.host = null;
     this.toStage({ k: 'hush', on: true }); // the page stops its sounds

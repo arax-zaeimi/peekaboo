@@ -5,6 +5,7 @@ import type { Tickets } from './auth.js';
 import type { Config } from './config.js';
 import type { DeviceRow, Store } from './db.js';
 import type { Hub } from './hub.js';
+import type { Push } from './push.js';
 import type { SongFiles } from './songs.js';
 import type { RateLimiter } from './security.js';
 import type { Vault } from './vault.js';
@@ -47,7 +48,8 @@ export interface Deps {
   tickets: Tickets;
   ai: Ai;
   songs: SongFiles;
-  limits: { family: RateLimiter; invite: RateLimiter; api: RateLimiter; auth: RateLimiter; ai: RateLimiter; upload: RateLimiter };
+  push: Push;
+  limits: { family: RateLimiter; invite: RateLimiter; api: RateLimiter; auth: RateLimiter; ai: RateLimiter; upload: RateLimiter; push: RateLimiter };
 }
 
 export function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
