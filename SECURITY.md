@@ -115,7 +115,7 @@ Off by default; a parent turns them on for the family in Settings, after a scree
 - When it is loud, the baby screen tells our server only "alert". The server also raises one when a listening baby screen has been disconnected for 90 seconds. So the server learns when alerts happen, which is not stored.
 - Alerts reach a phone through Google (Firebase Cloud Messaging). Google sees which phone gets a message and when, and a fixed text asking to open Peekaboo. The text never says what happened, and holds no names, family or device ids.
 - Alerts go only to approved parent phones that are still signed in. The phone's delivery token is stored encrypted, and is deleted with the device, when the app is removed, or when someone else signs in on that phone.
-- The server signs in to Google with a service account that can only send messages. Its key lives only in the server's environment.
+- The server signs in to Google with a service account whose key lives only in the server's environment. Give that account only the role **Firebase Cloud Messaging API Admin**, so a leaked key could send messages and nothing else.
 - Alerts can be late or lost (no internet, battery saving, a problem at Google). They are a help, not a replacement for checking on a baby.
 
 ## Car mode (no internet)
